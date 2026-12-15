@@ -21,13 +21,13 @@ const APPLES = 3;
 const EAT_TIME = 1.6;
 
 // ---------- Geometrie der Map ----------
-const R_ARENA = 15, R0 = 16, TIER_W = 1.6, TIERS = 9, R_OUT = R0 + TIER_W * TIERS;
-const tierH = i => 0.5 * (i + 1);
+const R_ARENA = 15, R0 = 16, TIER_W = 2, TIERS = 6, R_OUT = R0 + TIER_W * TIERS;
+const SECTOR = 0.72;                                  // Kämpfer-Block um Winkel 0
+// Blockraster: jede 1x1-Zelle hat eine Höhe (ganze Blöcke), wie in Minecraft
 function groundAt(x, z) {
-  const r = Math.hypot(x, z);
+  const r = Math.hypot(Math.floor(x) + 0.5, Math.floor(z) + 0.5);
   if (r < R0) return 0;
-  const i = Math.floor((r - R0) / TIER_W);
-  return tierH(Math.min(i, TIERS - 1));
+  return Math.min(TIERS, Math.floor((r - R0) / TIER_W) + 1);
 }
 const SEAT_TIER = 3, SEAT_R = R0 + TIER_W * (SEAT_TIER + 0.5);
 let SEAT_N = 8;
@@ -44,7 +44,7 @@ renderer.setPixelRatio(curPR);
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMapping = THREE.NoToneMapping;
 renderer.toneMappingExposure = 1.05;
 renderer.setClearColor(0xcfe3f5);
 document.body.prepend(renderer.domElement);
@@ -58,7 +58,7 @@ const rt = new THREE.WebGLRenderTarget(innerWidth * curPR, innerHeight * curPR, 
 const composer = new EffectComposer(renderer, rt);
 composer.setPixelRatio(curPR);
 composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.28, 0.6, 0.92);
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.1, 0.5, 0.95);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 addEventListener('resize', () => {
@@ -83,12 +83,12 @@ addEventListener('resize', () => {
 }
 
 // Licht
-scene.add(new THREE.HemisphereLight(0xcfe4ff, 0x6f8a52, 1.15));
-const sun = new THREE.DirectionalLight(0xfff0d4, 2.7);
+scene.add(new THREE.HemisphereLight(0xdcecff, 0x7a8f5a, 1.25));
+const sun = new THREE.DirectionalLight(0xfff4dc, 1.9);
 sun.position.set(38, 62, 24);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, near: 10, far: 160 });
+Object.assign(sun.shadow.camera, { left: -36, right: 36, top: 36, bottom: -36, near: 10, far: 160 });
 sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.04;
 scene.add(sun);
@@ -130,157 +130,123 @@ function brickTex(rgb, rep) {
   }, { rep });
 }
 
-const grassTex = noiseTex([86, 138, 58], 34, 16, 90);
+// ---------- Minecraft-Blocktexturen (16x16) ----------
+const mcTex = (paint, opts = {}) => canvasTex(16, 16, (g, w, h) => paint(g, w, h), opts);
+const px = (g, x, y, c) => { g.fillStyle = c; g.fillRect(x, y, 1, 1); };
+const rgbn = (r, gg, b, v) => { const n = (Math.random() - 0.5) * v; return `rgb(${cl(r + n)},${cl(gg + n)},${cl(b + n)})`; };
+const fillNoise = (g, rgb, v, x0 = 0, y0 = 0, w = 16, h = 16) => { for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) px(g, x, y, rgbn(rgb[0], rgb[1], rgb[2], v)); };
+const T = {};
+T.grassTop = mcTex(g => fillNoise(g, [96, 148, 56], 40));
+T.dirt = mcTex(g => { fillNoise(g, [134, 96, 67], 34); for (let i = 0; i < 14; i++) px(g, Math.random() * 16 | 0, Math.random() * 16 | 0, 'rgb(100,70,48)'); });
+T.grassSide = mcTex(g => { fillNoise(g, [134, 96, 67], 34); for (let x = 0; x < 16; x++) { const d = 3 + (Math.random() * 3 | 0); for (let y = 0; y < d; y++) px(g, x, y, rgbn(96, 148, 56, 40)); } });
+T.stone = mcTex(g => { fillNoise(g, [126, 126, 126], 30); for (let i = 0; i < 10; i++) px(g, Math.random() * 16 | 0, Math.random() * 16 | 0, 'rgb(98,98,98)'); });
+T.stonebrick = mcTex(g => {
+  fillNoise(g, [130, 130, 130], 22); g.fillStyle = 'rgba(55,55,55,.75)';
+  for (let r = 0; r < 4; r++) { g.fillRect(0, r * 4 + 3, 16, 1); const o = (r % 2) * 4 + 3; g.fillRect(o, r * 4, 1, 3); g.fillRect(o + 8, r * 4, 1, 3); }
+});
+T.sand = mcTex(g => { fillNoise(g, [221, 207, 160], 22); for (let i = 0; i < 8; i++) px(g, Math.random() * 16 | 0, Math.random() * 16 | 0, 'rgb(196,182,138)'); });
+T.sandstone = mcTex(g => { fillNoise(g, [216, 203, 154], 16); g.fillStyle = 'rgba(170,150,100,.6)'; g.fillRect(0, 4, 16, 1); g.fillRect(0, 11, 16, 1); });
+T.planks = mcTex(g => { fillNoise(g, [168, 134, 82], 18); g.fillStyle = 'rgba(80,58,30,.7)'; for (let r = 0; r < 4; r++) g.fillRect(0, r * 4 + 3, 16, 1); g.fillRect(5, 0, 1, 3); g.fillRect(11, 4, 1, 3); g.fillRect(3, 8, 1, 3); g.fillRect(9, 12, 1, 3); });
+T.logSide = mcTex(g => { fillNoise(g, [104, 82, 50], 20); g.fillStyle = 'rgba(52,38,20,.55)'; for (let x = 1; x < 16; x += 3) g.fillRect(x, 0, 1, 16); });
+T.logTop = mcTex(g => { fillNoise(g, [170, 140, 86], 16); g.strokeStyle = 'rgb(112,86,48)'; g.lineWidth = 1; g.strokeRect(1.5, 1.5, 13, 13); g.strokeRect(4.5, 4.5, 7, 7); });
+T.leaves = mcTex(g => { for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { if (Math.random() < 0.12) continue; px(g, x, y, rgbn(70, 140, 44, 60)); } });
+T.glass = mcTex(g => { g.clearRect(0, 0, 16, 16); g.fillStyle = 'rgba(190,225,240,.28)'; g.fillRect(0, 0, 16, 16); g.fillStyle = 'rgba(235,250,255,.95)'; g.fillRect(0, 0, 16, 1); g.fillRect(0, 15, 16, 1); g.fillRect(0, 0, 1, 16); g.fillRect(15, 0, 1, 16); px(g, 3, 3, '#fff'); px(g, 4, 4, '#fff'); px(g, 10, 9, '#fff'); });
+T.gold = mcTex(g => { fillNoise(g, [250, 214, 70], 26); g.strokeStyle = 'rgba(255,255,200,.85)'; g.strokeRect(0.5, 0.5, 15, 15); g.fillStyle = 'rgba(190,140,20,.6)'; g.fillRect(7, 7, 2, 2); });
+T.wool = mcTex(g => fillNoise(g, [236, 236, 236], 24));
+const grassTex = T.grassTop.clone(); grassTex.wrapS = grassTex.wrapT = THREE.RepeatWrapping; grassTex.repeat.set(600, 600); grassTex.needsUpdate = true;
 const clothTex = noiseTex([238, 238, 238], 36, 8, 1);
-const stoneTop = brickTex([176, 172, 164], 0.22);
-const stoneSide = brickTex([128, 126, 122], 0.5);
-const woodTex = canvasTex(32, 32, (g, s) => {
-  for (let y = 0; y < s; y++) {
-    const base = 120 + ((y >> 3) % 2) * 14;
-    for (let x = 0; x < s; x++) {
-      const n = (Math.random() - 0.5) * 22 + Math.sin(x * 0.7 + y * 0.2) * 5;
-      g.fillStyle = `rgb(${cl(base + n + 30)},${cl(base * 0.72 + n + 12)},${cl(base * 0.42 + n)})`;
-      g.fillRect(x, y, 1, 1);
-    }
-    if (y % 8 === 0) { g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, y, s, 1); }
-  }
-}, { rep: 0.25 });
-
-const arenaTex = canvasTex(2048, 2048, (g, s) => {
-  g.fillStyle = 'rgb(214,190,140)'; g.fillRect(0, 0, s, s);
-  for (let i = 0; i < 360000; i++) {
-    const n = (Math.random() - 0.5) * 30;
-    g.fillStyle = `rgb(${cl(214 + n)},${cl(190 + n)},${cl(140 + n)})`;
-    g.fillRect(Math.random() * s, Math.random() * s, 4, 4);
-  }
-  g.translate(s / 2, s / 2);
-  const px = s / 2 / R_ARENA;                       // Pixel pro Meter
-  g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 6;
-  g.beginPath(); g.arc(0, 0, (R_ARENA - 0.7) * px, 0, TAU); g.stroke();
-  g.strokeStyle = 'rgba(140,60,30,.85)'; g.lineWidth = 8;
-  g.beginPath(); g.arc(0, 0, 4.5 * px, 0, TAU); g.stroke();
-  g.beginPath(); g.moveTo(0, -4.5 * px); g.lineTo(0, 4.5 * px); g.stroke();
-  // Startpunkte
-  [[-8, '#3a7bff'], [8, '#ff4a3a']].forEach(([x, c]) => {
-    g.fillStyle = c; g.globalAlpha = .75;
-    g.beginPath(); g.arc(x * px, 0, 1.1 * px, 0, TAU); g.fill();
-    g.globalAlpha = 1; g.strokeStyle = '#fff'; g.lineWidth = 4; g.stroke();
+const M = (map, extra = {}) => new THREE.MeshStandardMaterial({ map, roughness: 1, ...extra });
+const mat = { stonebrick: M(T.stonebrick), wool: M(T.wool), gold: M(T.gold, { metalness: 0.2, roughness: 0.5 }), sand: M(T.sand), sandstone: M(T.sandstone), planks: M(T.planks), dirt: M(T.dirt), leaves: M(T.leaves, { alphaTest: 0.5, side: THREE.DoubleSide }),
+  glass: M(T.glass, { transparent: true, alphaTest: 0.01, roughness: 0.1, depthWrite: false }), log: [M(T.logSide), M(T.logSide), M(T.logTop), M(T.logTop), M(T.logSide), M(T.logSide)],
+  grassBlock: [M(T.grassSide), M(T.grassSide), M(T.grassTop), M(T.dirt), M(T.grassSide), M(T.grassSide)] };
+const UNIT = new THREE.BoxGeometry(1, 1, 1);
+function blocks(material, list, { cast = true, recv = true } = {}) {
+  if (!list.length) return null;
+  const im = new THREE.InstancedMesh(UNIT, material, list.length), d = new THREE.Object3D(), c = new THREE.Color();
+  list.forEach((b, i) => {
+    d.position.set(b.x, b.y, b.z); d.scale.set(b.sx || 1, b.sy || 1, b.sz || 1); d.updateMatrix(); im.setMatrixAt(i, d.matrix);
+    if (b.c !== undefined) { c.set(b.c); im.setColorAt(i, c); }
   });
-  g.fillStyle = 'rgba(120,50,20,.5)'; g.font = `bold ${2.4 * px}px sans-serif`;
-  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('MVP', 0, 0);
-}, { pixel: false });
+  im.castShadow = cast; im.receiveShadow = recv; scene.add(im); return im;
+}
 
-// ---------- Boden, Arena, Tribüne ----------
-const ground = new THREE.Mesh(new THREE.CircleGeometry(300, 48), new THREE.MeshStandardMaterial({ map: grassTex, roughness: 1 }));
+// ---------- Welt aus Blöcken: Boden, Arena, Tribüne ----------
+const groundGeo = new THREE.PlaneGeometry(600, 600);
+const ground = new THREE.Mesh(groundGeo, new THREE.MeshStandardMaterial({ map: grassTex, roughness: 1 }));
 ground.rotation.x = -Math.PI / 2; ground.position.y = -0.02; ground.receiveShadow = true;
 scene.add(ground);
-
-const arenaFloor = new THREE.Mesh(new THREE.CircleGeometry(R0, 96), new THREE.MeshStandardMaterial({ map: arenaTex, roughness: 1 }));
-arenaFloor.rotation.x = -Math.PI / 2; arenaFloor.position.y = 0.01; arenaFloor.receiveShadow = true;
-// Textur deckt nur R_ARENA ab: UV an Radius 16 anpassen
-arenaFloor.material.map.repeat.set(R0 / R_ARENA, R0 / R_ARENA);
-arenaFloor.material.map.offset.set((1 - R0 / R_ARENA) / 2, (1 - R0 / R_ARENA) / 2);
-arenaFloor.material.map.wrapS = arenaFloor.material.map.wrapT = THREE.ClampToEdgeWrapping;
-scene.add(arenaFloor);
-
-function ringGeo(ri, ro, h) {
-  const s = new THREE.Shape(); s.absarc(0, 0, ro, 0, TAU, false);
-  const hole = new THREE.Path(); hole.absarc(0, 0, ri, 0, TAU, true); s.holes.push(hole);
-  const g = new THREE.ExtrudeGeometry(s, { depth: h, bevelEnabled: false, curveSegments: 72 });
-  g.rotateX(-Math.PI / 2);
-  return g;
-}
-for (let i = 0; i < TIERS; i++) {
-  const top = new THREE.MeshStandardMaterial({ map: stoneTop, roughness: 0.95, color: i % 2 ? 0xffffff : 0xe2e0da });
-  const side = new THREE.MeshStandardMaterial({ map: stoneSide, roughness: 1 });
-  const m = new THREE.Mesh(ringGeo(R0 + TIER_W * i, R0 + TIER_W * (i + 1), tierH(i)), [top, side]);
-  m.castShadow = true; m.receiveShadow = true;
-  scene.add(m);
-}
-// Barriere um die Arena (Glas + Steinsockel + Pfosten)
-{
-  const glass = new THREE.Mesh(new THREE.CylinderGeometry(15.2, 15.2, 1.7, 72, 1, true),
-    new THREE.MeshStandardMaterial({ color: 0x9fd8ff, transparent: true, opacity: 0.22, roughness: 0.1, metalness: 0.1, side: THREE.DoubleSide, depthWrite: false }));
-  glass.position.y = 1.15 + 0.0; scene.add(glass);
-  const base = new THREE.Mesh(ringGeo(15.05, 15.45, 0.4), new THREE.MeshStandardMaterial({ map: stoneSide, roughness: 1 }));
-  base.castShadow = base.receiveShadow = true; scene.add(base);
-  const rim = new THREE.Mesh(ringGeo(15.05, 15.45, 0.12), new THREE.MeshStandardMaterial({ color: 0xe8b923, metalness: 0.7, roughness: 0.35 }));
-  rim.position.y = 2.0; scene.add(rim);
-  const postG = new THREE.BoxGeometry(0.22, 2.1, 0.22), postM = new THREE.MeshStandardMaterial({ color: 0xe8b923, metalness: 0.7, roughness: 0.35 });
-  for (let i = 0; i < 24; i++) {
-    const a = i / 24 * TAU, p = new THREE.Mesh(postG, postM);
-    p.position.set(Math.cos(a) * 15.25, 1.05, Math.sin(a) * 15.25); p.castShadow = true; scene.add(p);
-  }
-}
-// Pfeiler & Dach
-{
-  const wood = new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.9 });
-  const pil = new THREE.BoxGeometry(0.8, 11, 0.8);
-  for (let i = 0; i < 24; i++) {
-    const a = (i + 0.5) / 24 * TAU, p = new THREE.Mesh(pil, new THREE.MeshStandardMaterial({ color: 0xffffff, map: stoneSide, roughness: 1 }));
-    p.position.set(Math.cos(a) * 30.7, 5.5, Math.sin(a) * 30.7); p.castShadow = p.receiveShadow = true; scene.add(p);
-  }
-  const roof = new THREE.Mesh(ringGeo(21.5, 32.5, 0.5), [wood, wood]);
-  roof.position.y = 11; roof.castShadow = roof.receiveShadow = true; scene.add(roof);
-  const trim = new THREE.Mesh(ringGeo(21.3, 21.6, 0.9), new THREE.MeshStandardMaterial({ color: 0xe8b923, metalness: .6, roughness: .4 }));
-  trim.position.y = 10.8; scene.add(trim);
-  // Banner
-  const bt = canvasTex(128, 256, (g, w, h) => {
-    g.fillStyle = '#b3141b'; g.fillRect(0, 0, w, h);
-    g.fillStyle = '#e8b923'; g.fillRect(0, 0, w, 10); g.fillRect(0, h - 10, w, 10);
-    g.font = 'bold 64px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#ffd84a';
-    g.fillText('M', w / 2, 70); g.fillText('V', w / 2, 128); g.fillText('P', w / 2, 186);
-  }, { pixel: false });
-  const bm = new THREE.MeshStandardMaterial({ map: bt, side: THREE.DoubleSide, roughness: 1 });
-  for (let i = 0; i < 12; i++) {
-    const a = i / 12 * TAU, b = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 3.6), bm);
-    b.position.set(Math.cos(a) * 21.4, 8.8, Math.sin(a) * 21.4);
-    b.rotation.y = -a + Math.PI / 2; b.castShadow = true; scene.add(b);
-  }
-}
-
-// ---------- Bänke & Publikum ----------
-const SECTOR = 0.72;                                  // Kämpfer-Block um Winkel 0
+const RANGE = 34;
+const cellR = (cx, cz) => Math.hypot(cx + 0.5, cz + 0.5);
 const sectorOf = a => { a = ((a + Math.PI) % TAU + TAU) % TAU - Math.PI; return Math.abs(a) < SECTOR; };
-const crowd = [];
+const hExposure = (cx, cz) => { const r = cellR(cx, cz); return (r < R0 || r >= R_OUT) ? 0 : Math.min(TIERS, Math.floor((r - R0) / TIER_W) + 1); };
+const WOOL_RED = 0xd6403a, WOOL_BLUE = 0x3a62d6;
+const crowdCells = [];
 {
-  const benches = [];
-  for (let i = 0; i < TIERS; i++) {
-    const r = R0 + TIER_W * i + 1.15, n = Math.floor(TAU * r / 1.0);
-    for (let k = 0; k < n; k++) {
-      const a = k / n * TAU;
-      benches.push({ a, r, y: tierH(i), i, k });
+  const floor = [], stands = [], wool = [], vip = [], glass = [], rim = [];
+  for (let cx = -RANGE; cx < RANGE; cx++) for (let cz = -RANGE; cz < RANGE; cz++) {
+    const r = cellR(cx, cz), x = cx + 0.5, z = cz + 0.5, ang = Math.atan2(z, x);
+    if (r < R0) {
+      if (r >= R_ARENA) { glass.push({ x, y: 0.5, z }, { x, y: 1.5, z }); rim.push({ x, y: 2.2, z, sy: 0.4, c: 0xffffff }); }
+      let c = 0xffffff;
+      if (r >= 4 && r < 5.2) c = 0xe58a6a; else if (r < 1.4) c = 0xffd24a;
+      else if (Math.abs(cx + 0.5) < 0.6 && r < 5.2) c = 0xe58a6a;
+      else if (Math.abs(x) >= 7 && Math.abs(x) < 9.2 && Math.abs(z) < 4) c = x < 0 ? 0x86a6ff : 0xff8a82;
+      floor.push({ x, y: -0.5, z, c });
+    } else if (r < R_OUT) {
+      const i = Math.floor((r - R0) / TIER_W), h = i + 1, vsec = sectorOf(ang);
+      for (let L = 0; L < h; L++) {
+        const exposed = L === h - 1 || [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dz]) => hExposure(cx + dx, cz + dz) <= L);
+        if (!exposed) continue;
+        const b = { x, y: L + 0.5, z };
+        if (L === h - 1) {
+          if (vsec) vip.push(b);
+          else { b.c = ((Math.floor(((ang % TAU + TAU) % TAU) / (TAU / 10)) + i) % 2) ? WOOL_RED : WOOL_BLUE; wool.push(b); }
+        } else stands.push({ ...b, c: i % 2 ? 0xffffff : 0xd6d6d6 });
+      }
+      if (r >= R_OUT - 1) { stands.push({ x, y: h + 0.5, z }); stands.push({ x, y: h + 1.5, z }); }
+      if (Math.floor(r - R0) % 2 === 1 && !vsec) crowdCells.push({ x, z, y: h });
     }
   }
-  const bg = new THREE.BoxGeometry(0.98, 0.18, 0.55);
-  const bi = new THREE.InstancedMesh(bg, new THREE.MeshStandardMaterial({ roughness: 0.8 }), benches.length);
-  const d = new THREE.Object3D(), col = new THREE.Color();
-  benches.forEach((b, n) => {
-    d.position.set(Math.cos(b.a) * b.r, b.y + 0.09, Math.sin(b.a) * b.r);
-    d.rotation.set(0, -(b.a + Math.PI / 2), 0); d.updateMatrix();
-    bi.setMatrixAt(n, d.matrix);
-    const sec = Math.floor(((b.a % TAU + TAU) % TAU) / (TAU / 8));
-    col.set(sectorOf(b.a) ? 0xe8b923 : (sec % 2 ? 0xc2231f : 0x2458c7));
-    bi.setColorAt(n, col);
-  });
-  bi.castShadow = bi.receiveShadow = true; scene.add(bi);
+  blocks(mat.sand, floor);
+  blocks(mat.stonebrick, stands);
+  blocks(mat.wool, wool);
+  blocks(mat.gold, vip);
+  blocks(mat.glass, glass, { cast: false, recv: false });
+  blocks(mat.gold, rim.map(b => ({ ...b, c: undefined })), { cast: false });
+  // Pfeiler (Holzstämme) und Dach (Bretter)
+  const logs = [], roof = [];
+  for (let k = 0; k < 16; k++) {
+    const a = k / 16 * TAU, cx = Math.floor(Math.cos(a) * 27.4), cz = Math.floor(Math.sin(a) * 27.4);
+    const top = Math.min(TIERS, Math.floor((cellR(cx, cz) - R0) / TIER_W) + 1);
+    for (let L = top; L < 10; L++) logs.push({ x: cx + 0.5, y: L + 0.5, z: cz + 0.5 });
+  }
+  for (let cx = -RANGE; cx < RANGE; cx++) for (let cz = -RANGE; cz < RANGE; cz++) { const r = cellR(cx, cz); if (r >= 20.2 && r < 29.5) roof.push({ x: cx + 0.5, y: 10.5, z: cz + 0.5, c: r < 21.2 ? 0xe8b923 : 0xffffff }); }
+  blocks(mat.log, logs); blocks(mat.planks, roof);
+  // Banner an der Dachkante
+  const bt = canvasTex(128, 256, (g, w, h) => {
+    g.fillStyle = '#b3141b'; g.fillRect(0, 0, w, h); g.fillStyle = '#e8b923'; g.fillRect(0, 0, w, 10); g.fillRect(0, h - 10, w, 10);
+    g.font = 'bold 64px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#ffd84a';
+    g.fillText('M', w / 2, 70); g.fillText('V', w / 2, 128); g.fillText('P', w / 2, 186);
+  }, { pixel: true });
+  const bm = new THREE.MeshStandardMaterial({ map: bt, side: THREE.DoubleSide, roughness: 1 });
+  for (let i = 0; i < 12; i++) {
+    const a = (i + 0.5) / 12 * TAU, b = new THREE.Mesh(new THREE.PlaneGeometry(2, 4), bm);
+    b.position.set(Math.cos(a) * 20.0, 8.4, Math.sin(a) * 20.0); b.rotation.y = -a + Math.PI / 2; scene.add(b);
+  }
+}
 
-  const people = benches.filter(b => !sectorOf(b.a) && Math.random() < 0.62);
-  const mkInst = (geo, n) => {
-    const m = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ map: clothTex, roughness: 0.9 }), n);
-    m.castShadow = false; scene.add(m); return m;
-  };
-  const tors = mkInst(new THREE.BoxGeometry(0.46, 0.62, 0.28), people.length);
-  const head = mkInst(new THREE.BoxGeometry(0.34, 0.34, 0.34), people.length);
-  const legs = mkInst(new THREE.BoxGeometry(0.42, 0.16, 0.55), people.length);
-  const shirts = [0xc2231f, 0x2458c7, 0xffffff, 0xe8b923, 0x2f9e44, 0x222222, 0x8e44ad, 0xf08c00];
-  const skins = [0xf1c39b, 0xe0a97c, 0xc68642, 0x8d5524, 0xffdbb0];
+// ---------- Publikum (Minecraft-Spieler auf den Rängen) ----------
+const crowd = [];
+{
+  const people = crowdCells.filter(() => Math.random() < 0.6);
+  const mkInst = (geo, n) => { const m = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ map: clothTex, roughness: 0.9 }), n); m.castShadow = false; scene.add(m); return m; };
+  const tors = mkInst(new THREE.BoxGeometry(0.45, 0.62, 0.25), people.length), head = mkInst(new THREE.BoxGeometry(0.4, 0.4, 0.4), people.length), legs = mkInst(new THREE.BoxGeometry(0.4, 0.2, 0.55), people.length);
+  const shirts = [0xc2231f, 0x2458c7, 0xffffff, 0xe8b923, 0x2f9e44, 0x222222, 0x8e44ad, 0xf08c00, 0x00a8e8], skins = [0xf1c39b, 0xe0a97c, 0xc68642, 0x8d5524, 0xffdbb0], col = new THREE.Color();
   people.forEach((b, n) => {
     col.set(shirts[(Math.random() * shirts.length) | 0]); tors.setColorAt(n, col);
     col.set(skins[(Math.random() * skins.length) | 0]); head.setColorAt(n, col);
-    col.set(0x2b3a67); legs.setColorAt(n, col);
-    const x = Math.cos(b.a) * b.r, z = Math.sin(b.a) * b.r;
-    crowd.push({ x, z, y: b.y + 0.18, yaw: Math.atan2(x, z), ph: Math.random() * TAU });
+    col.set(0x3b4aa8); legs.setColorAt(n, col);
+    crowd.push({ x: b.x, z: b.z, y: b.y + 0.02, yaw: Math.atan2(b.x, b.z), ph: Math.random() * TAU });
   });
   crowd.meshes = { tors, head, legs };
 }
@@ -291,38 +257,53 @@ function updateCrowd(t, cheer) {
   crowd.forEach((c, n) => {
     const bob = cheer > 0 ? Math.max(0, Math.sin(t * 9 + c.ph)) * 0.22 * Math.min(1, cheer) : 0;
     d.rotation.set(0, c.yaw, 0);
-    const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw);        // Blick zur Arena = -(fx,fz)
-    d.position.set(c.x, c.y + 0.31 + bob, c.z); d.updateMatrix(); tors.setMatrixAt(n, d.matrix);
-    d.position.set(c.x, c.y + 0.79 + bob, c.z); d.updateMatrix(); head.setMatrixAt(n, d.matrix);
-    d.position.set(c.x - fx * 0.28, c.y + 0.08, c.z - fz * 0.28); d.updateMatrix(); legs.setMatrixAt(n, d.matrix);
+    const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw);
+    d.position.set(c.x, c.y + 0.5 + bob, c.z); d.updateMatrix(); tors.setMatrixAt(n, d.matrix);
+    d.position.set(c.x, c.y + 0.99 + bob, c.z); d.updateMatrix(); head.setMatrixAt(n, d.matrix);
+    d.position.set(c.x - fx * 0.28, c.y + 0.2, c.z - fz * 0.28); d.updateMatrix(); legs.setMatrixAt(n, d.matrix);
   });
   [tors, head, legs].forEach(m => m.instanceMatrix.needsUpdate = true);
   crowdDirty = false;
 }
 
-// ---------- Umgebung: Bäume & Wolken ----------
+// ---------- Umgebung: Hügel, Bäume, Sonne, Wolken ----------
+const vh = (x, z) => { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); };
+const vnoise = (x, z) => { const ix = Math.floor(x), iz = Math.floor(z), fx = x - ix, fz = z - iz, sx = fx * fx * (3 - 2 * fx), sz = fz * fz * (3 - 2 * fz); return lerp(lerp(vh(ix, iz), vh(ix + 1, iz), sx), lerp(vh(ix, iz + 1), vh(ix + 1, iz + 1), sx), sz); };
+const hillH = (cx, cz) => { const r = Math.hypot(cx + 0.5, cz + 0.5); if (r < 44) return 0; const n = vnoise(cx * 0.05 + 7, cz * 0.05 + 3) * 0.7 + vnoise(cx * 0.13, cz * 0.13) * 0.3, fade = Math.min(1, (r - 44) / 18); return Math.max(0, Math.floor((n - 0.48) * 18 * fade)); };
 {
-  const N = 220, trunk = new THREE.InstancedMesh(new THREE.BoxGeometry(0.7, 3.4, 0.7), new THREE.MeshStandardMaterial({ map: woodTex, roughness: 1 }), N);
-  const leafM = new THREE.MeshStandardMaterial({ map: noiseTex([62, 130, 50], 40, 8), roughness: 1 });
-  const l1 = new THREE.InstancedMesh(new THREE.BoxGeometry(3.4, 2.2, 3.4), leafM, N);
-  const l2 = new THREE.InstancedMesh(new THREE.BoxGeometry(2.2, 1.6, 2.2), leafM, N);
-  const d = new THREE.Object3D();
-  for (let i = 0; i < N; i++) {
-    const a = Math.random() * TAU, r = rand(40, 170), x = Math.cos(a) * r, z = Math.sin(a) * r, s = rand(0.9, 1.6);
-    const set = (m, y, sc) => { d.position.set(x, y * s, z); d.scale.set(s, s, s); d.rotation.y = a; d.updateMatrix(); m.setMatrixAt(i, d.matrix); };
-    set(trunk, 1.7); set(l1, 4.4); set(l2, 6.2);
+  const tops = [], dirt = [], H = 110;
+  const hh = (x, z) => hillH(x, z);
+  for (let cx = -H; cx < H; cx++) for (let cz = -H; cz < H; cz++) {
+    const h = hh(cx, cz); if (h <= 0) continue;
+    tops.push({ x: cx + 0.5, y: h - 0.5, z: cz + 0.5 });
+    const m = Math.min(hh(cx + 1, cz), hh(cx - 1, cz), hh(cx, cz + 1), hh(cx, cz - 1));
+    for (let L = Math.max(0, m); L < h - 1; L++) dirt.push({ x: cx + 0.5, y: L + 0.5, z: cz + 0.5 });
   }
-  [trunk, l1, l2].forEach(m => { m.castShadow = false; m.receiveShadow = false; scene.add(m); });
-  const cm = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, fog: false });
-  for (let i = 0; i < 16; i++) {
-    const g = new THREE.Group();
-    for (let k = 0; k < 5; k++) {
-      const b = new THREE.Mesh(new THREE.BoxGeometry(rand(10, 22), rand(2, 4), rand(8, 14)), cm);
-      b.position.set(rand(-12, 12), rand(-1, 1), rand(-6, 6)); g.add(b);
+  blocks(mat.grassBlock, tops, { cast: false, recv: false }); blocks(mat.dirt, dirt, { cast: false, recv: false });
+  const logs = [], leaves = [];
+  for (let n = 0; n < 130; n++) {
+    const a = Math.random() * TAU, r = rand(38, 105), cx = Math.floor(Math.cos(a) * r), cz = Math.floor(Math.sin(a) * r), base = hh(cx, cz), th = 4 + (Math.random() * 2 | 0);
+    for (let L = 0; L < th; L++) logs.push({ x: cx + 0.5, y: base + L + 0.5, z: cz + 0.5 });
+    for (let dy = th - 2; dy <= th + 1; dy++) {
+      const rad = dy <= th - 1 ? 2 : dy === th ? 1 : 1;
+      for (let dx = -rad; dx <= rad; dx++) for (let dz = -rad; dz <= rad; dz++) {
+        if (dx === 0 && dz === 0 && dy < th) continue;
+        if (rad === 2 && Math.abs(dx) === 2 && Math.abs(dz) === 2 && Math.random() < 0.6) continue;
+        if (dy === th + 1 && Math.abs(dx) + Math.abs(dz) > 1) continue;
+        leaves.push({ x: cx + dx + 0.5, y: base + dy + 0.5, z: cz + dz + 0.5, c: Math.random() < 0.5 ? 0xffffff : 0xcfe8c0 });
+      }
     }
-    const a = Math.random() * TAU, r = rand(90, 300);
-    g.position.set(Math.cos(a) * r, rand(70, 110), Math.sin(a) * r);
-    scene.add(g);
+  }
+  blocks(mat.log, logs, { cast: false, recv: false }); blocks(mat.leaves, leaves, { cast: false, recv: false });
+  // viereckige Sonne wie in Minecraft
+  const sunQ = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshBasicMaterial({ color: 0xfff6c8, fog: false, toneMapped: false }));
+  sunQ.position.copy(sun.position).normalize().multiplyScalar(380); sunQ.lookAt(0, 0, 0); scene.add(sunQ);
+  // Wolken (flache Blöcke)
+  const cm = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.92, fog: false });
+  for (let i = 0; i < 20; i++) {
+    const g = new THREE.Group();
+    for (let k = 0; k < 6; k++) { const b = new THREE.Mesh(new THREE.BoxGeometry(Math.round(rand(2, 5)) * 4, 4, Math.round(rand(2, 3)) * 4), cm); b.position.set(Math.round(rand(-3, 3)) * 4, 0, Math.round(rand(-2, 2)) * 4); g.add(b); }
+    const a = Math.random() * TAU, r = rand(60, 280); g.position.set(Math.cos(a) * r, 100, Math.sin(a) * r); scene.add(g);
   }
 }
 
@@ -342,13 +323,13 @@ const metal = new THREE.MeshStandardMaterial({ color: 0x20242e, metalness: 0.8, 
   // Masten + Seile
   const cable = (a, b) => {
     const dir = new THREE.Vector3().subVectors(b, a), len = dir.length();
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, len, 6), metal);
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.12, len, 0.12), metal);
     m.position.copy(a).addScaledVector(dir, 0.5);
     m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize()); scene.add(m);
   };
   for (let i = 0; i < 4; i++) {
     const a = Math.PI / 4 + i * Math.PI / 2, mx = Math.cos(a) * 36, mz = Math.sin(a) * 36;
-    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.5, 30, 8), metal);
+    const mast = new THREE.Mesh(new THREE.BoxGeometry(1, 30, 1), metal);
     mast.position.set(mx, 15, mz); mast.castShadow = true; scene.add(mast);
     const top = new THREE.Vector3(mx, 29.5, mz);
     cable(top, new THREE.Vector3(Math.cos(a) * 4.5 * 1.0, BOARD_Y + 2.4, Math.sin(a) * 4.5 * 1.0));
@@ -981,7 +962,7 @@ addEventListener('mousemove', e => {
 const canFight = f => f.state === 'fight' && !f.dead && G.phase === 'fight';
 function tryMove(p, dx, dz) {
   const nx = p.pos.x + dx, nz = p.pos.z + dz;
-  if (groundAt(nx, nz) - p.pos.y > 0.62) return false;
+  if (groundAt(nx, nz) - p.pos.y > 1.05) return false;
   p.pos.x = nx; p.pos.z = nz; return true;
 }
 let pvx = 0, pvz = 0;
@@ -1004,7 +985,7 @@ function updatePlayer(dt) {
   if (!tryMove(p, (pvx + p.kx) * dt, 0)) pvx = 0;
   if (!tryMove(p, 0, (pvz + p.kz) * dt)) pvz = 0;
   const r = Math.hypot(p.pos.x, p.pos.z);
-  const rmin = inA ? 0 : 15.8, rmax = inA ? 14.2 : R_OUT - 0.5;
+  const rmin = inA ? 0 : R0 + 0.45, rmax = inA ? 14.2 : R_OUT - 1.3;
   if (r > rmax || r < rmin) { const rr = clamp(r, rmin, rmax); const q = r < 1e-4 ? 1 : rr / r; p.pos.x *= q; p.pos.z *= q; if (r < 1e-4) p.pos.x = rmin; }
   p.speedNow = frozen ? 0 : Math.hypot(pvx, pvz);
   if (!frozen && keys.Space && p.onGround) { p.vy = 8.6; p.onGround = false; }
