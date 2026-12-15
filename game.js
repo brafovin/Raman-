@@ -16,12 +16,12 @@ const lerp = (a, b, t) => a + (b - a) * t;
 // ---------- Spielregeln ----------
 const KILLS_TO_WIN = 3;       // "es soll nur bis 3 gehen"
 const MAX_HP = 20;
-const SWORD_DMG = 7;
+const SWORD_DMG = 3, SHOVEL_DMG = 12;     // Schwert: wenig Schaden – nur der Schaufel-Flug macht richtig Schaden
 const APPLES = 3;
 const EAT_TIME = 1.6;
 
 // ---------- Geometrie der Map ----------
-const R_ARENA = 22, R0 = 23, TIER_W = 2, TIERS = 6, R_OUT = R0 + TIER_W * TIERS;
+const R_ARENA = 22, R0 = 23, TIER_W = 2, TIERS = 9, R_OUT = R0 + TIER_W * TIERS;
 const SPAWN_X = 13, FIGHT_R = R_ARENA - 0.8;       // große Arena
 const SECTOR = 0.72;                                  // Kämpfer-Block um Winkel 0
 // Blockraster: jede 1x1-Zelle hat eine Höhe (ganze Blöcke), wie in Minecraft
@@ -86,7 +86,7 @@ const sun = new THREE.DirectionalLight(0xfff4dc, 1.9);
 sun.position.set(38, 62, 24);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -48, right: 48, top: 48, bottom: -48, near: 10, far: 160 });
+Object.assign(sun.shadow.camera, { left: -62, right: 62, top: 62, bottom: -62, near: 10, far: 220 });
 sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.04;
 scene.add(sun);
@@ -170,111 +170,141 @@ function blocks(material, list, { cast = true, recv = true } = {}) {
 }
 
 // ---------- Welt aus Blöcken: Boden, Arena, Tribüne ----------
-const groundGeo = new THREE.PlaneGeometry(600, 600);
+const groundGeo = new THREE.PlaneGeometry(700, 700);
 const ground = new THREE.Mesh(groundGeo, new THREE.MeshStandardMaterial({ map: grassTex, roughness: 1, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 4 }));
 ground.rotation.x = -Math.PI / 2; ground.position.y = -0.1; ground.receiveShadow = true;
 scene.add(ground);
-const RANGE = 44;
+const RANGE = 58, AISLES = 16, ROOF_Y = TIERS + 5.5;
 const cellR = (cx, cz) => Math.hypot(cx + 0.5, cz + 0.5);
 const sectorOf = a => { a = ((a + Math.PI) % TAU + TAU) % TAU - Math.PI; return Math.abs(a) < SECTOR; };
 const hExposure = (cx, cz) => { const r = cellR(cx, cz); return (r < R0 || r >= R_OUT) ? 0 : Math.min(TIERS, Math.floor((r - R0) / TIER_W) + 1); };
+const aisleDist = (ang, r) => { const k = (((ang % TAU) + TAU) % TAU) / (TAU / AISLES); return Math.abs(k - Math.round(k)) * (TAU / AISLES) * r; };
 const WOOL_RED = 0xd6403a, WOOL_BLUE = 0x3a62d6;
 const crowdCells = [];
+T.quartz = mcTex(g => { fillNoise(g, [236, 232, 224], 12); g.fillStyle = 'rgba(190,186,176,.8)'; g.fillRect(0, 7, 16, 1); g.fillRect(0, 15, 16, 1); g.fillRect(7, 0, 1, 7); g.fillRect(3, 8, 1, 7); g.fillRect(11, 8, 1, 7); });
+T.lantern = mcTex(g => { fillNoise(g, [170, 230, 230], 22); g.strokeStyle = 'rgba(255,255,255,.9)'; g.strokeRect(1.5, 1.5, 13, 13); });
+mat.quartz = M(T.quartz); 
 {
-  const floor = [], stands = [], wool = [], vip = [], glass = [], rim = [];
+  const floor = [], stands = [], wool = [], vip = [], glass = [], rim = [], quartz = [];
   for (let cx = -RANGE; cx < RANGE; cx++) for (let cz = -RANGE; cz < RANGE; cz++) {
     const r = cellR(cx, cz), x = cx + 0.5, z = cz + 0.5, ang = Math.atan2(z, x);
     if (r < R0) {
-      if (r >= R_ARENA) { glass.push({ x, y: 0.5, z }, { x, y: 1.5, z }); rim.push({ x, y: 2.2, z, sy: 0.4, c: 0xffffff }); }
+      if (r >= R_ARENA) { glass.push({ x, y: 0.5, z }, { x, y: 1.5, z }); rim.push({ x, y: 2.2, z, sy: 0.4 }); }
       let c = 0xffffff;
       if (r >= 6 && r < 7.2) c = 0xe58a6a; else if (r < 1.6) c = 0xffd24a;
       else if (Math.abs(x) < 0.6 && r < 7.2) c = 0xe58a6a;
       else if (Math.abs(x) >= SPAWN_X - 1 && Math.abs(x) < SPAWN_X + 1.2 && Math.abs(z) < 5) c = x < 0 ? 0x86a6ff : 0xff8a82;
+      else if (r >= R_ARENA - 1.2 && r < R_ARENA) c = ((cx + cz) & 1) ? 0xe8e0c0 : 0xf4efe0;   // Schachbrett-Rand
       floor.push({ x, y: -0.5, z, c });
     } else if (r < R_OUT) {
-      const i = Math.floor((r - R0) / TIER_W), h = i + 1, vsec = sectorOf(ang);
+      const i = Math.floor((r - R0) / TIER_W), h = i + 1, vsec = sectorOf(ang), aisle = aisleDist(ang, r) < 0.55;
       for (let L = 0; L < h; L++) {
         const exposed = L === h - 1 || [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dz]) => hExposure(cx + dx, cz + dz) <= L);
         if (!exposed) continue;
         const b = { x, y: L + 0.5, z };
         if (L === h - 1) {
-          if (vsec) vip.push(b);
-          else { b.c = ((Math.floor(((ang % TAU + TAU) % TAU) / (TAU / 10)) + i) % 2) ? WOOL_RED : WOOL_BLUE; wool.push(b); }
-        } else stands.push({ ...b, c: i % 2 ? 0xffffff : 0xd6d6d6 });
+          if (aisle) quartz.push(b);
+          else if (vsec) vip.push(b);
+          else { const sh = i % 2 ? 1 : 0.8, col = ((Math.floor(((ang % TAU + TAU) % TAU) / (TAU / 8)) + 0) % 2) ? WOOL_RED : WOOL_BLUE; b.c = new THREE.Color(col).multiplyScalar(sh).getHex(); wool.push(b); }
+        } else if (aisle) quartz.push(b);
+        else stands.push({ ...b, c: i % 2 ? 0xffffff : 0xcfcfcf });
       }
-      if (r >= R_OUT - 1) { stands.push({ x, y: h + 0.5, z }); stands.push({ x, y: h + 1.5, z }); }
-      if (Math.floor(r - R0) % 2 === 1 && !vsec) crowdCells.push({ x, z, y: h });
+      if (r >= R_OUT - 1) { stands.push({ x, y: h + 0.5, z, c: 0x8a8a8a }); glass.push({ x, y: h + 1.5, z }); }
+      if (Math.floor(r - R0) % 2 === 1 && !vsec && !aisle) crowdCells.push({ x, z, y: h });
     }
   }
   blocks(mat.sand, floor);
   blocks(mat.stonebrick, stands, { cast: false });
   blocks(mat.wool, wool, { cast: false });
   blocks(mat.gold, vip, { cast: false });
+  blocks(mat.quartz, quartz, { cast: false });
   blocks(mat.glass, glass, { cast: false, recv: false });
-  blocks(mat.gold, rim.map(b => ({ ...b, c: undefined })), { cast: false });
-  // Pfeiler (Holzstämme) und Dach (Bretter)
-  const logs = [], roof = [];
-  for (let k = 0; k < 16; k++) {
-    const a = k / 16 * TAU, cx = Math.floor(Math.cos(a) * (R_OUT - 0.6)), cz = Math.floor(Math.sin(a) * (R_OUT - 0.6));
+  blocks(mat.gold, rim, { cast: false });
+  // Pfeiler, Dach, Lampen
+  const pill = [], roof = [], glow = [], lant = [];
+  for (let k = 0; k < 24; k++) {
+    const a = (k + 0.5) / 24 * TAU, cx = Math.floor(Math.cos(a) * (R_OUT - 0.6)), cz = Math.floor(Math.sin(a) * (R_OUT - 0.6));
     const top = Math.min(TIERS, Math.floor((cellR(cx, cz) - R0) / TIER_W) + 1);
-    for (let L = top; L < 10; L++) logs.push({ x: cx + 0.5, y: L + 0.5, z: cz + 0.5 });
+    for (let L = top; L < ROOF_Y; L++) pill.push({ x: cx + 0.5, y: L + 0.5, z: cz + 0.5, c: L % 4 === 3 ? 0xe8b923 : 0xffffff });
   }
-  for (let cx = -RANGE; cx < RANGE; cx++) for (let cz = -RANGE; cz < RANGE; cz++) { const r = cellR(cx, cz); if (r >= R0 + 4.2 && r < R_OUT + 1.5) roof.push({ x: cx + 0.5, y: 10.5, z: cz + 0.5, c: r < R0 + 5.2 ? 0xe8b923 : 0xffffff }); }
-  blocks(mat.log, logs.filter(b => b.y < 9)); blocks(mat.planks, roof);
-  const glow = logs.filter(b => b.y >= 9).map(b => ({ ...b, y: 9.5 }));
+  for (let cx = -RANGE; cx < RANGE; cx++) for (let cz = -RANGE; cz < RANGE; cz++) {
+    const r = cellR(cx, cz), x = cx + 0.5, z = cz + 0.5;
+    if (r >= R0 + 8 && r < R_OUT + 2) roof.push({ x, y: ROOF_Y + 0.5, z, c: r < R0 + 9 ? 0xe8b923 : 0x8a6a4a });
+    if (r >= R0 + 8 && r < R0 + 9 && ((cx + cz) & 1) === 0) lant.push({ x, y: ROOF_Y - 0.5, z });
+  }
+  // Laternenmasten an den Gängen
+  for (let k = 0; k < AISLES; k++) {
+    const a = k / AISLES * TAU, rr = R0 + 12.5, cx = Math.floor(Math.cos(a) * rr), cz = Math.floor(Math.sin(a) * rr), top = Math.min(TIERS, Math.floor((cellR(cx, cz) - R0) / TIER_W) + 1);
+    for (let L = top; L < top + 4; L++) pill.push({ x: cx + 0.5, y: L + 0.5, z: cz + 0.5, c: 0xf2efe6 });
+    glow.push({ x: cx + 0.5, y: top + 4.5, z: cz + 0.5 });
+  }
   rim.forEach((b, i) => { if (i % 5 === 0) glow.push({ x: b.x, y: 2.75, z: b.z }); });
+  blocks(mat.stonebrick, pill, { cast: true });
+  blocks(mat.planks, roof);
   blocks(new THREE.MeshBasicMaterial({ map: T.glow, color: 0xffe9a0, toneMapped: false }), glow, { cast: false });
-  // Banner an der Dachkante
+  blocks(new THREE.MeshBasicMaterial({ map: T.lantern, color: 0xc8ffff, toneMapped: false }), lant, { cast: false });
+  // Banner unter dem Dach
   const bt = canvasTex(128, 256, (g, w, h) => {
     g.fillStyle = '#b3141b'; g.fillRect(0, 0, w, h); g.fillStyle = '#e8b923'; g.fillRect(0, 0, w, 10); g.fillRect(0, h - 10, w, 10);
     g.font = 'bold 64px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#ffd84a';
     g.fillText('M', w / 2, 70); g.fillText('V', w / 2, 128); g.fillText('P', w / 2, 186);
   }, { pixel: true });
   const bm = new THREE.MeshStandardMaterial({ map: bt, side: THREE.DoubleSide, roughness: 1 });
-  for (let i = 0; i < 16; i++) {
-    const a = (i + 0.5) / 16 * TAU, b = new THREE.Mesh(new THREE.PlaneGeometry(2, 4), bm);
-    b.position.set(Math.cos(a) * (R0 + 3.8), 8.4, Math.sin(a) * (R0 + 3.8)); b.rotation.y = -a + Math.PI / 2; scene.add(b);
+  for (let i = 0; i < 24; i++) {
+    const a = (i + 0.5) / 24 * TAU, b = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 4.4), bm);
+    b.position.set(Math.cos(a) * (R0 + 7.7), ROOF_Y - 2.4, Math.sin(a) * (R0 + 7.7)); b.rotation.y = -a + Math.PI / 2; scene.add(b);
   }
 }
 
-// ---------- Publikum (Minecraft-Spieler auf den Rängen) ----------
+// ---------- Publikum: stehende Minecraft-Spieler mit Armen ----------
 const crowd = [];
+const crowdPoses = { idle: 0, wave: 1, cheer: 2, clap: 3 };
 {
-  const people = crowdCells.filter(() => Math.random() < 0.5);
+  const people = crowdCells.filter(() => Math.random() < 0.75);
   const headTex = canvasTex(64, 64, g => { g.fillStyle = '#fff'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#5a5a5a'; g.fillRect(8, 0, 16, 8); g.fillRect(0, 8, 32, 3); g.fillRect(24, 8, 8, 8); g.fillRect(8, 8, 8, 2); g.fillStyle = '#222'; g.fillRect(9, 12, 2, 1); g.fillRect(13, 12, 2, 1); g.fillStyle = '#b9b9b9'; g.fillRect(11, 14, 2, 1); });
-  const mkInst = (geo, n, map = clothTex) => { const m = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ map, roughness: 0.9 }), n); m.castShadow = false; scene.add(m); return m; };
-  const tors = mkInst(new THREE.BoxGeometry(0.45, 0.62, 0.25), people.length), head = mkInst(mcBox(0.4, 0.4, 0.4, 0, 0, 8, 8, 8), people.length, headTex), legs = mkInst(new THREE.BoxGeometry(0.4, 0.2, 0.55), people.length);
-  const shirts = [0xc2231f, 0x2458c7, 0xffffff, 0xe8b923, 0x2f9e44, 0x222222, 0x8e44ad, 0xf08c00, 0x00a8e8], skins = [0xf1c39b, 0xe0a97c, 0xc68642, 0x8d5524, 0xffdbb0], col = new THREE.Color();
+  const mk = (geo, map = clothTex) => { const m = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ map, roughness: 0.9 }), people.length); m.castShadow = false; m.frustumCulled = false; scene.add(m); return m; };
+  const limb = () => { const g = new THREE.BoxGeometry(0.225, 0.675, 0.225); g.translate(0, -0.3375, 0); return g; };
+  const meshes = { tors: mk(new THREE.BoxGeometry(0.45, 0.675, 0.225)), head: mk(mcBox(0.45, 0.45, 0.45, 0, 0, 8, 8, 8), headTex), legL: mk(limb()), legR: mk(limb()), armL: mk(limb()), armR: mk(limb()) };
+  const shirts = [0xc2231f, 0x2458c7, 0xffffff, 0xe8b923, 0x2f9e44, 0x222222, 0x8e44ad, 0xf08c00, 0x00a8e8, 0xd6336c, 0x6b8e23], pants = [0x3b4aa8, 0x2a2f3a, 0x5a4632, 0x777777, 0x1f3d2b, 0x8a2f2f], skins = [0xf6d3b3, 0xedbf9b, 0xe0a97c, 0xc98a5c, 0xa86b42, 0x7a4a2e], col = new THREE.Color();
+  const pick = a => a[(Math.random() * a.length) | 0];
   people.forEach((b, n) => {
-    col.set(shirts[(Math.random() * shirts.length) | 0]); tors.setColorAt(n, col);
-    col.set(skins[(Math.random() * skins.length) | 0]); head.setColorAt(n, col);
-    col.set(0x3b4aa8); legs.setColorAt(n, col);
-    crowd.push({ x: b.x, z: b.z, y: b.y + 0.02, yaw: Math.atan2(b.x, b.z), ph: Math.random() * TAU });
+    const shirt = pick(shirts), skin = pick(skins);
+    col.set(shirt); meshes.tors.setColorAt(n, col); col.set(skin); meshes.head.setColorAt(n, col);
+    col.set(pick(pants)); meshes.legL.setColorAt(n, col); meshes.legR.setColorAt(n, col);
+    col.set(Math.random() < 0.5 ? shirt : skin); meshes.armL.setColorAt(n, col); meshes.armR.setColorAt(n, col);
+    const x = b.x + rand(-0.15, 0.15), z = b.z + rand(-0.15, 0.15), r = Math.random();
+    crowd.push({ x, z, y: b.y, yaw: Math.atan2(x, z) + rand(-0.3, 0.3), s: rand(0.92, 1.06), pose: r < 0.5 ? 0 : r < 0.72 ? 1 : r < 0.84 ? 2 : 3, ph: Math.random() * TAU });
   });
-  crowd.meshes = { tors, head, legs };
+  crowd.meshes = meshes;
 }
 let crowdDirty = true;
-function updateCrowd(t, cheer) {
-  if (!crowdDirty && cheer <= 0) return;
-  const d = new THREE.Object3D(), { tors, head, legs } = crowd.meshes;
-  crowd.forEach((c, n) => {
-    const bob = cheer > 0 ? Math.max(0, Math.sin(t * 9 + c.ph)) * 0.22 * Math.min(1, cheer) : 0;
-    d.rotation.set(0, c.yaw, 0);
-    const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw);
-    d.position.set(c.x, c.y + 0.5 + bob, c.z); d.updateMatrix(); tors.setMatrixAt(n, d.matrix);
-    d.position.set(c.x, c.y + 0.99 + bob, c.z); d.updateMatrix(); head.setMatrixAt(n, d.matrix);
-    d.position.set(c.x - fx * 0.28, c.y + 0.2, c.z - fz * 0.28); d.updateMatrix(); legs.setMatrixAt(n, d.matrix);
-  });
-  [tors, head, legs].forEach(m => m.instanceMatrix.needsUpdate = true);
-  crowdDirty = false;
+{
+  const Bm = new THREE.Matrix4(), tmp = new THREE.Matrix4(), rm = new THREE.Matrix4(), out = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), pos = new THREE.Vector3(), sc = new THREE.Vector3();
+  const part = (mesh, n, tx, ty, ax = 0, az = 0) => { tmp.makeTranslation(tx, ty, 0); out.multiplyMatrices(Bm, tmp); if (ax) { rm.makeRotationX(ax); out.multiply(rm); } if (az) { rm.makeRotationZ(az); out.multiply(rm); } mesh.setMatrixAt(n, out); };
+  window.__updateCrowd = function (t, cheer) {
+    const { tors, head, legL, legR, armL, armR } = crowd.meshes;
+    crowd.forEach((c, n) => {
+      const hype = cheer > 0 ? Math.min(1, cheer) : 0, bob = hype > 0 ? Math.max(0, Math.sin(t * 9 + c.ph)) * 0.25 : Math.sin(t * 1.6 + c.ph) * 0.012;
+      q.setFromAxisAngle(up, c.yaw); pos.set(c.x, c.y + bob, c.z); sc.set(c.s, c.s, c.s); Bm.compose(pos, q, sc);
+      let aL = 0.06, aR = 0.06, zL = 0.05, zR = -0.05;
+      const pose = hype > 0 && c.pose !== 2 ? 2 : c.pose, w = Math.sin(t * 9 + c.ph);
+      if (pose === 1) { aR = Math.PI * 0.86 + w * 0.35; zR = -0.25; }
+      else if (pose === 2) { aL = Math.PI * 0.92 + w * 0.25; aR = Math.PI * 0.92 - w * 0.25; zL = 0.3; zR = -0.3; }
+      else if (pose === 3) { aL = aR = Math.PI * 0.42 + Math.max(0, Math.sin(t * 7 + c.ph)) * 0.25; zL = 0.12; zR = -0.12; }
+      part(tors, n, 0, 1.0125); part(head, n, 0, 1.575); part(legL, n, -0.1125, 0.675); part(legR, n, 0.1125, 0.675);
+      part(armL, n, -0.3375, 1.35, aL, zL); part(armR, n, 0.3375, 1.35, aR, zR);
+    });
+    [tors, head, legL, legR, armL, armR].forEach(m => m.instanceMatrix.needsUpdate = true);
+  };
 }
+function updateCrowd(t, cheer) { window.__updateCrowd(t, cheer); }
 
 // ---------- Umgebung: Hügel, Bäume, Sonne, Wolken ----------
 const vh = (x, z) => { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); };
 const vnoise = (x, z) => { const ix = Math.floor(x), iz = Math.floor(z), fx = x - ix, fz = z - iz, sx = fx * fx * (3 - 2 * fx), sz = fz * fz * (3 - 2 * fz); return lerp(lerp(vh(ix, iz), vh(ix + 1, iz), sx), lerp(vh(ix, iz + 1), vh(ix + 1, iz + 1), sx), sz); };
-const hillH = (cx, cz) => { const r = Math.hypot(cx + 0.5, cz + 0.5); if (r < 56) return 0; const n = vnoise(cx * 0.05 + 7, cz * 0.05 + 3) * 0.7 + vnoise(cx * 0.13, cz * 0.13) * 0.3, fade = Math.min(1, (r - 56) / 18); return Math.max(0, Math.floor((n - 0.48) * 18 * fade)); };
+const hillH = (cx, cz) => { const r = Math.hypot(cx + 0.5, cz + 0.5); if (r < 70) return 0; const n = vnoise(cx * 0.05 + 7, cz * 0.05 + 3) * 0.7 + vnoise(cx * 0.13, cz * 0.13) * 0.3, fade = Math.min(1, (r - 70) / 18); return Math.max(0, Math.floor((n - 0.48) * 18 * fade)); };
 {
-  const tops = [], dirt = [], H = 92;
+  const tops = [], dirt = [], H = 104;
   const hh = (x, z) => hillH(x, z);
   for (let cx = -H; cx < H; cx++) for (let cz = -H; cz < H; cz++) {
     const h = hh(cx, cz); if (h <= 0) continue;
@@ -285,7 +315,7 @@ const hillH = (cx, cz) => { const r = Math.hypot(cx + 0.5, cz + 0.5); if (r < 56
   blocks(mat.grassBlock, tops, { cast: false, recv: false }); blocks(mat.dirt, dirt, { cast: false, recv: false });
   const logs = [], leaves = [];
   for (let n = 0; n < 70; n++) {
-    const a = Math.random() * TAU, r = rand(50, 90), cx = Math.floor(Math.cos(a) * r), cz = Math.floor(Math.sin(a) * r), base = hh(cx, cz), th = 4 + (Math.random() * 2 | 0);
+    const a = Math.random() * TAU, r = rand(66, 98), cx = Math.floor(Math.cos(a) * r), cz = Math.floor(Math.sin(a) * r), base = hh(cx, cz), th = 4 + (Math.random() * 2 | 0);
     for (let L = 0; L < th; L++) logs.push({ x: cx + 0.5, y: base + L + 0.5, z: cz + 0.5 });
     for (let dy = th - 2; dy <= th + 1; dy++) {
       const rad = dy <= th - 1 ? 2 : dy === th ? 1 : 1;
@@ -311,7 +341,7 @@ const hillH = (cx, cz) => { const r = Math.hypot(cx + 0.5, cz + 0.5); if (r < 56
 }
 
 // ---------- Kill-Anzeige über der Arena (Scoreboard) ----------
-const BOARD_Y = 21;
+const BOARD_Y = 27;
 const boardCanvas = document.createElement('canvas'); boardCanvas.width = 1024; boardCanvas.height = 512;
 const boardTex = new THREE.CanvasTexture(boardCanvas); boardTex.colorSpace = THREE.SRGBColorSpace;
 boardTex.anisotropy = 8;
@@ -331,10 +361,10 @@ const metal = new THREE.MeshStandardMaterial({ color: 0x20242e, metalness: 0.8, 
     m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize()); scene.add(m);
   };
   for (let i = 0; i < 4; i++) {
-    const a = Math.PI / 4 + i * Math.PI / 2, mx = Math.cos(a) * 46, mz = Math.sin(a) * 46;
-    const mast = new THREE.Mesh(new THREE.BoxGeometry(1, 44, 1), metal);
-    mast.position.set(mx, 22, mz); mast.castShadow = true; scene.add(mast);
-    const top = new THREE.Vector3(mx, 43.5, mz);
+    const a = Math.PI / 4 + i * Math.PI / 2, mx = Math.cos(a) * 60, mz = Math.sin(a) * 60;
+    const mast = new THREE.Mesh(new THREE.BoxGeometry(1, 60, 1), metal);
+    mast.position.set(mx, 30, mz); mast.castShadow = true; scene.add(mast);
+    const top = new THREE.Vector3(mx, 59.5, mz);
     cable(top, new THREE.Vector3(Math.cos(a) * 6, BOARD_Y + 3.1, Math.sin(a) * 6));
     cable(top, new THREE.Vector3(Math.cos(a) * 6, BOARD_Y - 3.1, Math.sin(a) * 6));
   }
@@ -551,7 +581,16 @@ const modeName = `${MODE} vs ${MODE}`;
 // ---------- Spielzustand ----------
 const G = { phase: 'lobby', t: 0, mi: -1, match: null, started: false, paused: true, cheer: 0, time: 0, roundNo: 1, placed: false };
 let VIEW = null;                       // gerade beobachteter Kämpfer (POV)
-const viewed = () => P.state === 'fight' ? P : (VIEW && VIEW.state === 'fight' ? VIEW : null);
+const viewed = () => {
+  if (P.state === 'fight') {
+    if (P.dead && P.deadT > 1.2 && G.match && G.phase === 'fight') {            // tot: Mitspielern zuschauen
+      const alive = matchFighters(G.match).filter(f => f.state === 'fight' && !f.dead), mate = alive.find(f => f.team === P.team) || alive[0];
+      if (mate) return mate;
+    }
+    return P;
+  }
+  return VIEW && VIEW.state === 'fight' ? VIEW : null;
+};
 window.__scene = scene; window.__damage = (d, a, n) => damage(d, a, n); window.__R = renderer; window.__startMatch = i => startMatch(i); window.__G = G; window.__P = P; window.__fighters = fighters; window.__matches = matches;
 window.__setView = f => { VIEW = f; };
 
@@ -778,7 +817,8 @@ function die(def, att, how) {
   att.total++;
   boardDirty = true; updateScoreHud(); updateBracket(); sfx.kill(); G.cheer = 2;
   hud.big(MODE === 1 ? `${att.name} +1 Kill` : `${att.name} besiegt ${def.name}`, `${m.sa} : ${m.sb}`, 1500);
-  if (m.sa >= KILLS_TO_WIN || m.sb >= KILLS_TO_WIN || MODE === 1) { G.phase = 'roundEnd'; G.t = 2.4; }
+  const wiped = def.team.members.every(f => f.dead);
+  if (m.sa >= KILLS_TO_WIN || m.sb >= KILLS_TO_WIN || MODE === 1 || wiped) { G.phase = 'roundEnd'; G.t = 2.4; if (wiped && MODE > 1) chat(`${def.team.name} ist komplett ausgeschieden – neue Runde`); }
 }
 function respawn(f) {
   const m = G.match, side = f.team === m.a ? -1 : 1, n = f.team.members.length, j = f.team.members.indexOf(f);
@@ -870,12 +910,13 @@ function trySwing(att, def, auto) {
   if (dist > 3.2 || dy > 2.4) return false;
   if (dist > 0.6) { _v.normalize(); _f.set(-Math.sin(att.yaw), 0, -Math.cos(att.yaw)); if (_v.dot(_f) < 0.72) return false; }
   if (auto && Math.random() > att.skill) return false;
-  const crit = att.vy < -1.5 && !att.onGround;
-  return damage(def, att, crit ? SWORD_DMG * 1.5 : SWORD_DMG);
+  const big = !!att.shovelAir;
+  if (big) chat(`${att.name}: wuchtiger Schaufel-Schlag!`);
+  return damage(def, att, big ? SHOVEL_DMG : SWORD_DMG);
 }
 function useShovel(f) {
   if ((f.shovelCd > 0 && !(f === P && ADMIN.nocd)) || !f.onGround || f.dead || G.phase !== 'fight') return false;
-  f.vy = PAD_VY; f.onGround = false; f.shovelCd = 4.5; f.swing = 0; if (f === viewed()) sfx.boing(); return true;
+  f.vy = PAD_VY; f.onGround = false; f.shovelAir = true; f.shovelCd = 4.5; f.swing = 0; if (f === viewed()) sfx.boing(); return true;
 }
 function startEat(f) { if (f.eatT > 0 || f.apples <= 0 || f.dead) return; f.eatT = EAT_TIME; }
 function finishEat(f) { f.apples--; f.hp = Math.min(MAX_HP, f.hp + 8); f.abs = 4; if (f === viewed()) sfx.done(); }
@@ -931,13 +972,12 @@ function updateFighters(dt, t) {
       if (!f.isPlayer) {
         botAI(f, dt);
         f.vy -= 26 * dt; f.pos.y += f.vy * dt;
-        if (f.pos.y <= 0) { f.pos.y = 0; if (f.vy < 0) f.vy = 0; f.onGround = true; } else f.onGround = false;
+        if (f.pos.y <= 0) { f.pos.y = 0; if (f.vy < 0) f.vy = 0; f.onGround = true; f.shovelAir = false; } else f.onGround = false;
         if (G.phase === 'fight') { if (padHit(f) && f === viewed()) sfx.boing(); }
         f.pos.x += f.kx * dt; f.pos.z += f.kz * dt;
         const r = Math.hypot(f.pos.x, f.pos.z); if (r > FIGHT_R) { f.pos.x *= FIGHT_R / r; f.pos.z *= FIGHT_R / r; }
       }
       const k = Math.exp(-7 * dt); f.kx *= k; f.kz *= k;
-      if (MODE > 1 && G.phase === 'fight' && f.dead && f.deadT > 2.8) respawn(f);
     });
     for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) if (!all[i].dead && !all[j].dead && Math.abs(all[i].pos.y - all[j].pos.y) < 1.5) separate(all[i], all[j]);
   }
@@ -987,10 +1027,15 @@ function cyclePov() {
   lastBottomKey = ''; updateInfo();
 }
 addEventListener('keydown', e => {
-  if (typing) { if (e.code === 'Enter') { const v = $('cmd').value; closeCmd(); if (v.trim()) runCmd(v); } else if (e.code === 'Escape') closeCmd(); return; }
+  if (typing) {
+    const inp = document.activeElement && document.activeElement.tagName === 'INPUT' ? document.activeElement : $('cmd');
+    if (e.code === 'Enter') { const v = inp.value; inp.value = ''; if (inp.id === 'cmd') closeCmd(); if (v.trim()) runCmd(v); }
+    else if (e.code === 'Escape') { if (inp.id === 'cmd') closeCmd(); else inp.blur(); }
+    return;
+  }
   if ((e.code === 'Slash' || e.code === 'Enter') && G.started && !G.paused) { openCmd(e.code === 'Slash'); e.preventDefault(); return; }
   if (e.code === 'KeyH') { toggleAdmin(); return; }
-  if (e.code === 'KeyO') { toggleSettings(); return; }
+  if (e.code === 'KeyL') { toggleSettings(); return; }
   keys[e.code] = true;
   if (e.code === 'Digit1' && P.state === 'fight') P.sel = 1;
   if (e.code === 'Digit2' && P.state === 'fight') P.sel = 2;
@@ -1055,7 +1100,7 @@ function updatePlayer(dt) {
   } else {
     if (!frozen && keys.Space && p.onGround) { p.vy = 8.6; p.onGround = false; }
     p.vy -= 26 * dt; p.pos.y += p.vy * dt;
-    if (p.pos.y <= g) { p.pos.y = g; if (p.vy < 0) p.vy = 0; p.onGround = true; } else p.onGround = false;
+    if (p.pos.y <= g) { p.pos.y = g; if (p.vy < 0) p.vy = 0; p.onGround = true; p.shovelAir = false; } else p.onGround = false;
   }
   if (inA && G.phase === 'fight' && padHit(p)) sfx.boing();
   if (canFight(p)) {
@@ -1252,11 +1297,13 @@ function buildAdmin() {
   ACTIONS.forEach(([n, f]) => { const e = document.createElement('button'); e.textContent = n; e.onclick = f; b.appendChild(e); });
 }
 function toggleAdmin(open = !G.adminOpen) {
-  G.adminOpen = open; $('adminBtns').style.display = open ? 'grid' : 'none'; $('adminHead').textContent = `★ ADMIN-RECHTE (H) ${open ? '▼' : '▲'}`;
+  G.adminOpen = open; $('adminBtns').style.display = open ? 'grid' : 'none'; $('admincmd').style.display = open ? 'block' : 'none'; if (!open) $('admincmd').blur(); $('adminHead').textContent = `★ ADMIN-RECHTE (H) ${open ? '▼' : '▲'}`;
   if (open) { buildAdmin(); if (document.pointerLockElement) document.exitPointerLock(); }
   else if (G.started && !G.paused && !G.debugLook) renderer.domElement.requestPointerLock?.();
 }
 $('adminHead').addEventListener('click', () => toggleAdmin());
+$('admincmd').addEventListener('focus', () => { typing = true; for (const k in keys) keys[k] = false; });
+$('admincmd').addEventListener('blur', () => { typing = false; });
 document.addEventListener('click', e => { if (G.adminOpen && e.target.isConnected && !e.target.closest('#admin') && !e.target.closest('#cmd')) toggleAdmin(false); });
 // Befehle: /god /fly /heal /totem /give /armor /kill /win /skip /time /speed /tp /mode /restart /clear /help
 function runCmd(line) {

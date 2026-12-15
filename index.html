@@ -80,6 +80,7 @@
   #settings .two{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:12px 0}
   #settings .done{width:100%;margin-top:6px;padding:10px}
   #admin{position:fixed;left:8px;bottom:8px;z-index:8;width:250px}
+  #admincmd{display:none;width:100%;box-sizing:border-box;margin-bottom:4px;background:rgba(0,0,0,.85);color:#fff;border:2px solid #fff;padding:6px 8px;font:700 13px "Lucida Console","Courier New",monospace;outline:none}
   #adminBtns{display:none;grid-template-columns:1fr 1fr;gap:4px;background:rgba(0,0,0,.78);padding:6px;border:2px solid #000;margin-bottom:4px}
   #adminBtns button{font-size:12px;padding:5px 4px}
   #cmd{display:none;position:fixed;left:8px;bottom:52px;width:430px;z-index:9;background:rgba(0,0,0,.78);color:#fff;border:2px solid #fff;padding:5px 8px;font:700 15px "Lucida Console","Courier New",monospace;outline:none}
@@ -96,9 +97,10 @@
 <div id="chat"></div>
 <div id="modebar"><button data-m="1">1 vs 1</button><button data-m="2">2 vs 2</button><button data-m="3">3 vs 3</button></div>
 <div id="totempop"></div>
-<button id="setbtn">⚙ Einstellungen (O)</button>
+<button id="setbtn">⚙ Einstellungen (L)</button>
 <div id="settings"></div>
-<div id="admin"><div id="adminBtns"></div><button id="adminHead">★ ADMIN-RECHTE (H) ▲</button></div>
+<div id="admin"><div id="adminBtns"></div>
+  <input id="admincmd" placeholder="Befehl eingeben, z. B. /fly  (Enter)" autocomplete="off"><button id="adminHead">★ ADMIN-RECHTE (H) ▲</button></div>
 <input id="cmd" placeholder="/befehl   (z. B. /help)" autocomplete="off">
 <div id="cross" class="hud"></div>
 <div id="bottom" class="hud">
@@ -122,7 +124,7 @@
     <span><kbd>W A S D</kbd> bewegen · <kbd>Maus</kbd> umsehen</span><span><kbd>Leertaste</kbd> springen · <kbd>Shift</kbd> rennen</span>
     <span><kbd>Linksklick</kbd> Schwert schlagen</span><span><kbd>2</kbd> Goldener Apfel · <kbd>Rechtsklick</kbd>/<kbd>F</kbd> essen</span>
     <span>Zuschauen: <kbd>Klick</kbd> = nächster POV</span><span>Zuschauen: <kbd>Rechtsklick</kbd>/<kbd>E</kbd> = zurück</span>
-    <span><kbd>3</kbd> <b>Schaufel</b> = hoch fliegen · Schwert von oben auf den Kopf = sofort K.O.</span><span><kbd>T</kbd> Zeitraffer · <kbd>Q</kbd> Grafik · <kbd>O</kbd> Einstellungen · <kbd>H</kbd> Admin · <kbd>/</kbd> Befehle</span>
+    <span><kbd>3</kbd> <b>Schaufel</b> = hoch fliegen · Schwert von oben auf den Kopf = sofort K.O.</span><span><kbd>T</kbd> Zeitraffer · <kbd>Q</kbd> Grafik · <kbd>L</kbd> Einstellungen · <kbd>H</kbd> Admin · <kbd>/</kbd> Befehle</span>
   </div>
   <div class="go">Klicken zum Starten</div>
 </div>
