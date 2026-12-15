@@ -21,7 +21,8 @@ const APPLES = 3;
 const EAT_TIME = 1.6;
 
 // ---------- Geometrie der Map ----------
-const R_ARENA = 15, R0 = 16, TIER_W = 2, TIERS = 6, R_OUT = R0 + TIER_W * TIERS;
+const R_ARENA = 22, R0 = 23, TIER_W = 2, TIERS = 6, R_OUT = R0 + TIER_W * TIERS;
+const SPAWN_X = 13, FIGHT_R = R_ARENA - 0.8;       // große Arena
 const SECTOR = 0.72;                                  // Kämpfer-Block um Winkel 0
 // Blockraster: jede 1x1-Zelle hat eine Höhe (ganze Blöcke), wie in Minecraft
 function groundAt(x, z) {
@@ -87,8 +88,8 @@ scene.add(new THREE.HemisphereLight(0xdcecff, 0x7a8f5a, 1.25));
 const sun = new THREE.DirectionalLight(0xfff4dc, 1.9);
 sun.position.set(38, 62, 24);
 sun.castShadow = true;
-sun.shadow.mapSize.set(1536, 1536);
-Object.assign(sun.shadow.camera, { left: -36, right: 36, top: 36, bottom: -36, near: 10, far: 160 });
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -48, right: 48, top: 48, bottom: -48, near: 10, far: 160 });
 sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.04;
 scene.add(sun);
@@ -175,7 +176,7 @@ const groundGeo = new THREE.PlaneGeometry(600, 600);
 const ground = new THREE.Mesh(groundGeo, new THREE.MeshStandardMaterial({ map: grassTex, roughness: 1 }));
 ground.rotation.x = -Math.PI / 2; ground.position.y = -0.02; ground.receiveShadow = true;
 scene.add(ground);
-const RANGE = 34;
+const RANGE = 44;
 const cellR = (cx, cz) => Math.hypot(cx + 0.5, cz + 0.5);
 const sectorOf = a => { a = ((a + Math.PI) % TAU + TAU) % TAU - Math.PI; return Math.abs(a) < SECTOR; };
 const hExposure = (cx, cz) => { const r = cellR(cx, cz); return (r < R0 || r >= R_OUT) ? 0 : Math.min(TIERS, Math.floor((r - R0) / TIER_W) + 1); };
@@ -188,9 +189,9 @@ const crowdCells = [];
     if (r < R0) {
       if (r >= R_ARENA) { glass.push({ x, y: 0.5, z }, { x, y: 1.5, z }); rim.push({ x, y: 2.2, z, sy: 0.4, c: 0xffffff }); }
       let c = 0xffffff;
-      if (r >= 4 && r < 5.2) c = 0xe58a6a; else if (r < 1.4) c = 0xffd24a;
-      else if (Math.abs(cx + 0.5) < 0.6 && r < 5.2) c = 0xe58a6a;
-      else if (Math.abs(x) >= 7 && Math.abs(x) < 9.2 && Math.abs(z) < 4) c = x < 0 ? 0x86a6ff : 0xff8a82;
+      if (r >= 6 && r < 7.2) c = 0xe58a6a; else if (r < 1.6) c = 0xffd24a;
+      else if (Math.abs(x) < 0.6 && r < 7.2) c = 0xe58a6a;
+      else if (Math.abs(x) >= SPAWN_X - 1 && Math.abs(x) < SPAWN_X + 1.2 && Math.abs(z) < 5) c = x < 0 ? 0x86a6ff : 0xff8a82;
       floor.push({ x, y: -0.5, z, c });
     } else if (r < R_OUT) {
       const i = Math.floor((r - R0) / TIER_W), h = i + 1, vsec = sectorOf(ang);
@@ -216,11 +217,11 @@ const crowdCells = [];
   // Pfeiler (Holzstämme) und Dach (Bretter)
   const logs = [], roof = [];
   for (let k = 0; k < 16; k++) {
-    const a = k / 16 * TAU, cx = Math.floor(Math.cos(a) * 27.4), cz = Math.floor(Math.sin(a) * 27.4);
+    const a = k / 16 * TAU, cx = Math.floor(Math.cos(a) * (R_OUT - 0.6)), cz = Math.floor(Math.sin(a) * (R_OUT - 0.6));
     const top = Math.min(TIERS, Math.floor((cellR(cx, cz) - R0) / TIER_W) + 1);
     for (let L = top; L < 10; L++) logs.push({ x: cx + 0.5, y: L + 0.5, z: cz + 0.5 });
   }
-  for (let cx = -RANGE; cx < RANGE; cx++) for (let cz = -RANGE; cz < RANGE; cz++) { const r = cellR(cx, cz); if (r >= 20.2 && r < 29.5) roof.push({ x: cx + 0.5, y: 10.5, z: cz + 0.5, c: r < 21.2 ? 0xe8b923 : 0xffffff }); }
+  for (let cx = -RANGE; cx < RANGE; cx++) for (let cz = -RANGE; cz < RANGE; cz++) { const r = cellR(cx, cz); if (r >= R0 + 4.2 && r < R_OUT + 1.5) roof.push({ x: cx + 0.5, y: 10.5, z: cz + 0.5, c: r < R0 + 5.2 ? 0xe8b923 : 0xffffff }); }
   blocks(mat.log, logs); blocks(mat.planks, roof);
   // Banner an der Dachkante
   const bt = canvasTex(128, 256, (g, w, h) => {
@@ -229,9 +230,9 @@ const crowdCells = [];
     g.fillText('M', w / 2, 70); g.fillText('V', w / 2, 128); g.fillText('P', w / 2, 186);
   }, { pixel: true });
   const bm = new THREE.MeshStandardMaterial({ map: bt, side: THREE.DoubleSide, roughness: 1 });
-  for (let i = 0; i < 12; i++) {
-    const a = (i + 0.5) / 12 * TAU, b = new THREE.Mesh(new THREE.PlaneGeometry(2, 4), bm);
-    b.position.set(Math.cos(a) * 20.0, 8.4, Math.sin(a) * 20.0); b.rotation.y = -a + Math.PI / 2; scene.add(b);
+  for (let i = 0; i < 16; i++) {
+    const a = (i + 0.5) / 16 * TAU, b = new THREE.Mesh(new THREE.PlaneGeometry(2, 4), bm);
+    b.position.set(Math.cos(a) * (R0 + 3.8), 8.4, Math.sin(a) * (R0 + 3.8)); b.rotation.y = -a + Math.PI / 2; scene.add(b);
   }
 }
 
@@ -239,8 +240,9 @@ const crowdCells = [];
 const crowd = [];
 {
   const people = crowdCells.filter(() => Math.random() < 0.5);
-  const mkInst = (geo, n) => { const m = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ map: clothTex, roughness: 0.9 }), n); m.castShadow = false; scene.add(m); return m; };
-  const tors = mkInst(new THREE.BoxGeometry(0.45, 0.62, 0.25), people.length), head = mkInst(new THREE.BoxGeometry(0.4, 0.4, 0.4), people.length), legs = mkInst(new THREE.BoxGeometry(0.4, 0.2, 0.55), people.length);
+  const headTex = canvasTex(64, 64, g => { g.fillStyle = '#fff'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#5a5a5a'; g.fillRect(8, 0, 16, 8); g.fillRect(0, 8, 32, 3); g.fillRect(24, 8, 8, 8); g.fillRect(8, 8, 8, 2); g.fillStyle = '#222'; g.fillRect(9, 12, 2, 1); g.fillRect(13, 12, 2, 1); g.fillStyle = '#b9b9b9'; g.fillRect(11, 14, 2, 1); });
+  const mkInst = (geo, n, map = clothTex) => { const m = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ map, roughness: 0.9 }), n); m.castShadow = false; scene.add(m); return m; };
+  const tors = mkInst(new THREE.BoxGeometry(0.45, 0.62, 0.25), people.length), head = mkInst(mcBox(0.4, 0.4, 0.4, 0, 0, 8, 8, 8), people.length, headTex), legs = mkInst(new THREE.BoxGeometry(0.4, 0.2, 0.55), people.length);
   const shirts = [0xc2231f, 0x2458c7, 0xffffff, 0xe8b923, 0x2f9e44, 0x222222, 0x8e44ad, 0xf08c00, 0x00a8e8], skins = [0xf1c39b, 0xe0a97c, 0xc68642, 0x8d5524, 0xffdbb0], col = new THREE.Color();
   people.forEach((b, n) => {
     col.set(shirts[(Math.random() * shirts.length) | 0]); tors.setColorAt(n, col);
@@ -269,9 +271,9 @@ function updateCrowd(t, cheer) {
 // ---------- Umgebung: Hügel, Bäume, Sonne, Wolken ----------
 const vh = (x, z) => { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); };
 const vnoise = (x, z) => { const ix = Math.floor(x), iz = Math.floor(z), fx = x - ix, fz = z - iz, sx = fx * fx * (3 - 2 * fx), sz = fz * fz * (3 - 2 * fz); return lerp(lerp(vh(ix, iz), vh(ix + 1, iz), sx), lerp(vh(ix, iz + 1), vh(ix + 1, iz + 1), sx), sz); };
-const hillH = (cx, cz) => { const r = Math.hypot(cx + 0.5, cz + 0.5); if (r < 44) return 0; const n = vnoise(cx * 0.05 + 7, cz * 0.05 + 3) * 0.7 + vnoise(cx * 0.13, cz * 0.13) * 0.3, fade = Math.min(1, (r - 44) / 18); return Math.max(0, Math.floor((n - 0.48) * 18 * fade)); };
+const hillH = (cx, cz) => { const r = Math.hypot(cx + 0.5, cz + 0.5); if (r < 56) return 0; const n = vnoise(cx * 0.05 + 7, cz * 0.05 + 3) * 0.7 + vnoise(cx * 0.13, cz * 0.13) * 0.3, fade = Math.min(1, (r - 56) / 18); return Math.max(0, Math.floor((n - 0.48) * 18 * fade)); };
 {
-  const tops = [], dirt = [], H = 78;
+  const tops = [], dirt = [], H = 92;
   const hh = (x, z) => hillH(x, z);
   for (let cx = -H; cx < H; cx++) for (let cz = -H; cz < H; cz++) {
     const h = hh(cx, cz); if (h <= 0) continue;
@@ -282,7 +284,7 @@ const hillH = (cx, cz) => { const r = Math.hypot(cx + 0.5, cz + 0.5); if (r < 44
   blocks(mat.grassBlock, tops, { cast: false, recv: false }); blocks(mat.dirt, dirt, { cast: false, recv: false });
   const logs = [], leaves = [];
   for (let n = 0; n < 70; n++) {
-    const a = Math.random() * TAU, r = rand(38, 78), cx = Math.floor(Math.cos(a) * r), cz = Math.floor(Math.sin(a) * r), base = hh(cx, cz), th = 4 + (Math.random() * 2 | 0);
+    const a = Math.random() * TAU, r = rand(50, 90), cx = Math.floor(Math.cos(a) * r), cz = Math.floor(Math.sin(a) * r), base = hh(cx, cz), th = 4 + (Math.random() * 2 | 0);
     for (let L = 0; L < th; L++) logs.push({ x: cx + 0.5, y: base + L + 0.5, z: cz + 0.5 });
     for (let dy = th - 2; dy <= th + 1; dy++) {
       const rad = dy <= th - 1 ? 2 : dy === th ? 1 : 1;
@@ -308,18 +310,18 @@ const hillH = (cx, cz) => { const r = Math.hypot(cx + 0.5, cz + 0.5); if (r < 44
 }
 
 // ---------- Kill-Anzeige über der Arena (Scoreboard) ----------
-const BOARD_Y = 16.5;
+const BOARD_Y = 21;
 const boardCanvas = document.createElement('canvas'); boardCanvas.width = 1024; boardCanvas.height = 512;
 const boardTex = new THREE.CanvasTexture(boardCanvas); boardTex.colorSpace = THREE.SRGBColorSpace;
 boardTex.anisotropy = 8;
 const boardMat = new THREE.MeshBasicMaterial({ map: boardTex, toneMapped: false });
 const metal = new THREE.MeshStandardMaterial({ color: 0x20242e, metalness: 0.8, roughness: 0.35 });
 {
-  const cube = new THREE.Mesh(new THREE.BoxGeometry(9, 4.6, 9), [boardMat, boardMat, metal, metal, boardMat, boardMat]);
+  const cube = new THREE.Mesh(new THREE.BoxGeometry(12, 6.1, 12), [boardMat, boardMat, metal, metal, boardMat, boardMat]);
   cube.position.y = BOARD_Y; cube.castShadow = true; scene.add(cube);
   const gold = new THREE.MeshStandardMaterial({ color: 0xe8b923, metalness: 0.8, roughness: 0.3 });
-  const cap = new THREE.Mesh(new THREE.BoxGeometry(9.4, 0.25, 9.4), gold); cap.position.y = BOARD_Y + 2.42; scene.add(cap);
-  const cap2 = cap.clone(); cap2.position.y = BOARD_Y - 2.42; scene.add(cap2);
+  const cap = new THREE.Mesh(new THREE.BoxGeometry(12.4, 0.3, 12.4), gold); cap.position.y = BOARD_Y + 3.2; scene.add(cap);
+  const cap2 = cap.clone(); cap2.position.y = BOARD_Y - 3.2; scene.add(cap2);
   // Masten + Seile
   const cable = (a, b) => {
     const dir = new THREE.Vector3().subVectors(b, a), len = dir.length();
@@ -328,12 +330,12 @@ const metal = new THREE.MeshStandardMaterial({ color: 0x20242e, metalness: 0.8, 
     m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize()); scene.add(m);
   };
   for (let i = 0; i < 4; i++) {
-    const a = Math.PI / 4 + i * Math.PI / 2, mx = Math.cos(a) * 36, mz = Math.sin(a) * 36;
-    const mast = new THREE.Mesh(new THREE.BoxGeometry(1, 30, 1), metal);
-    mast.position.set(mx, 15, mz); mast.castShadow = true; scene.add(mast);
-    const top = new THREE.Vector3(mx, 29.5, mz);
-    cable(top, new THREE.Vector3(Math.cos(a) * 4.5 * 1.0, BOARD_Y + 2.4, Math.sin(a) * 4.5 * 1.0));
-    cable(top, new THREE.Vector3(Math.cos(a) * 4.5, BOARD_Y - 2.4, Math.sin(a) * 4.5));
+    const a = Math.PI / 4 + i * Math.PI / 2, mx = Math.cos(a) * 46, mz = Math.sin(a) * 46;
+    const mast = new THREE.Mesh(new THREE.BoxGeometry(1, 44, 1), metal);
+    mast.position.set(mx, 22, mz); mast.castShadow = true; scene.add(mast);
+    const top = new THREE.Vector3(mx, 43.5, mz);
+    cable(top, new THREE.Vector3(Math.cos(a) * 6, BOARD_Y + 3.1, Math.sin(a) * 6));
+    cable(top, new THREE.Vector3(Math.cos(a) * 6, BOARD_Y - 3.1, Math.sin(a) * 6));
   }
 }
 let boardDirty = true;
@@ -448,7 +450,7 @@ function makeHuman(shirt, skin, hair) {
   [armL, armR].forEach(a => add(a, 0.27, 0.17, 0.27, iron, 0, -0.06, 0));
   const sword = makeSword(0.9); sword.position.set(0, -0.62, -0.06); sword.rotation.x = -Math.PI / 2; armR.add(sword);
   const apple = makeApple(1.1); apple.position.set(0, -0.64, -0.14); apple.visible = false; armL.add(apple);
-  return { root, body, head, legL, legR, armL, armR, sword, apple };
+  return { root, body, head, legL, legR, armL, armR, sword, apple, mat };
 }
 
 // ---------- Modus, Teams, Kämpfer ----------
@@ -614,6 +616,7 @@ const ICON_SWORD = pixIcon(p => { for (let i = 0; i < 10; i++) { p(13 - i, 2 + i
 const ICON_APPLE = pixIcon(p => { for (let y = 4; y < 14; y++) for (let x = 3; x < 13; x++) { const dx = x - 7.5, dy = y - 8.8; if (dx * dx + dy * dy < 22) p(x, y, (x < 6 && y < 8) ? '#fff4a0' : (x > 9 ? '#d9a100' : '#ffd23a')); } p(8, 3, '#6b4423'); p(8, 2, '#6b4423'); p(9, 2, '#3fae3f'); p(10, 2, '#3fae3f'); p(10, 3, '#3fae3f'); });
 const ICON_SHOVEL = pixIcon(p => { for (let i = 0; i < 9; i++) { p(3 + i, 13 - i, '#8a5a2b'); p(4 + i, 13 - i, '#6b4423'); } p(1, 12, '#6b4423'); p(2, 12, '#6b4423'); p(2, 14, '#6b4423'); p(1, 14, '#6b4423'); for (let y = 0; y < 5; y++) for (let x = 0; x < 5; x++) p(10 + x - 0, 1 + y, (x + y) % 5 === 0 ? '#9db0c6' : '#dfe6ee'); p(14, 5, '#9db0c6'); });
 $('hot').innerHTML = Array.from({ length: 9 }, (_, i) => `<div class="slot" id="sl${i}"></div>`).join('');
+function chat(t) { const c = $('chat'), d = document.createElement('div'); d.textContent = t; c.appendChild(d); while (c.children.length > 6) c.firstChild.remove(); setTimeout(() => d.remove(), 9000); }
 const hud = {
   big(t, s = '', ms = 2200) {
     const m = $('msg'); m.querySelector('.t').textContent = t; m.querySelector('.s').textContent = s;
@@ -693,7 +696,7 @@ function resetFighterForRound(f, x, yaw, z = 0) {
 }
 function spawnTeam(team, side) {
   const n = team.members.length;
-  team.members.forEach((f, j) => resetFighterForRound(f, side * 8, side < 0 ? -Math.PI / 2 : Math.PI / 2, (j - (n - 1) / 2) * 2.6));
+  team.members.forEach((f, j) => resetFighterForRound(f, side * SPAWN_X, side < 0 ? -Math.PI / 2 : Math.PI / 2, (j - (n - 1) / 2) * 2.6));
 }
 function placeFighters(m) {
   spawnTeam(m.a, -1); spawnTeam(m.b, 1);
@@ -720,7 +723,8 @@ function returnToSeats(m) {
   VIEW = null;
   if (inMatch(P, m)) hud.white();
 }
-function die(def, att) {
+function die(def, att, how) {
+  chat(how === 'head' ? `${def.name} wurde von ${att.name} auf den Kopf getroffen` : `${def.name} wurde von ${att.name} erschlagen`);
   const m = G.match;
   def.dead = true; def.deadT = 0; def.hp = 0; def.eatT = 0;
   if (att.team === m.a) m.sa++; else m.sb++;
@@ -731,7 +735,7 @@ function die(def, att) {
 }
 function respawn(f) {
   const m = G.match, side = f.team === m.a ? -1 : 1, n = f.team.members.length, j = f.team.members.indexOf(f);
-  resetFighterForRound(f, side * 8, side < 0 ? -Math.PI / 2 : Math.PI / 2, (j - (n - 1) / 2) * 2.6);
+  resetFighterForRound(f, side * SPAWN_X, side < 0 ? -Math.PI / 2 : Math.PI / 2, (j - (n - 1) / 2) * 2.6);
   f.inv = 1.5; if (f.isPlayer) hud.white();
 }
 function updateFlow(dt) {
@@ -810,9 +814,10 @@ function trySwing(att, def, auto) {
   if (G.phase !== 'fight' || !def || def.dead) return false;
   _v.subVectors(def.pos, att.pos); const dy = Math.abs(_v.y); _v.y = 0; const dist = _v.length();
   // Kopftreffer: von oben (fallend) aufs Haupt = sofort K.O.
-  if (att.pos.y - def.pos.y > 1.2 && dist < 1.25 && att.vy < 1) {
+  const hy = att.pos.y - def.pos.y;
+  if (hy > 1.3 && hy < 2.5 && dist < 0.5 && att.vy < 1) {
     def.inv = 0; def.hp = 0; sfx.hit(); if (def.isPlayer) hud.flashHit();
-    die(def, att); hud.big('KOPFTREFFER!', `${att.name} ➜ ${def.name}`, 1600); return true;
+    die(def, att, 'head'); hud.big('KOPFTREFFER!', `${att.name} ➜ ${def.name}`, 1600); return true;
   }
   if (dist > 3.2 || dy > 2.4) return false;
   if (dist > 0.6) { _v.normalize(); _f.set(-Math.sin(att.yaw), 0, -Math.cos(att.yaw)); if (_v.dot(_f) < 0.72) return false; }
@@ -856,7 +861,7 @@ function botAI(b, dt) {
   if (b.eatT <= 0 && b.apples > 0 && b.hp <= 8 && (dist > 3 || Math.random() < dt * 0.8)) startEat(b);
   // Schaufel: hochfliegen und von oben zuschlagen
   if (b.onGround && b.shovelCd <= 0 && dist > 2.5 && dist < 7 && b.eatT <= 0 && Math.random() < dt * 0.5) useShovel(b);
-  if (!b.onGround && b.pos.y - o.pos.y > 1.2 && dist < 1.25 && b.vy < 1) { b.cd = 0; b.skill = Math.max(b.skill, 0.9); trySwing(b, o, true); }
+  if (!b.onGround && b.pos.y - o.pos.y > 1.3 && b.pos.y - o.pos.y < 2.5 && dist < 0.5 && b.vy < 1) { b.cd = 0; b.skill = Math.max(b.skill, 0.9); trySwing(b, o, true); }
   if (!goPad && b.cd <= 0 && dist < 2.9 && b.eatT <= 0 && Math.random() < dt * 5) trySwing(b, o, true);
 }
 function separate(a, b) {
@@ -880,7 +885,7 @@ function updateFighters(dt, t) {
         if (f.pos.y <= 0) { f.pos.y = 0; if (f.vy < 0) f.vy = 0; f.onGround = true; } else f.onGround = false;
         if (G.phase === 'fight') { if (padHit(f) && f === viewed()) sfx.boing(); }
         f.pos.x += f.kx * dt; f.pos.z += f.kz * dt;
-        const r = Math.hypot(f.pos.x, f.pos.z); if (r > 14.2) { f.pos.x *= 14.2 / r; f.pos.z *= 14.2 / r; }
+        const r = Math.hypot(f.pos.x, f.pos.z); if (r > FIGHT_R) { f.pos.x *= FIGHT_R / r; f.pos.z *= FIGHT_R / r; }
       }
       const k = Math.exp(-7 * dt); f.kx *= k; f.kz *= k;
       if (MODE > 1 && G.phase === 'fight' && f.dead && f.deadT > 2.8) respawn(f);
@@ -895,6 +900,7 @@ function syncMesh(f, dt, t, v) {
   const h = f.mesh, r = h.root;
   const self = f === P || f === v;
   r.visible = f !== P;
+  h.mat.emissive.setHex(f.hurtT > 0 ? 0x9a1c1c : 0x000000);
   h.head.visible = !self; h.armL.visible = h.armR.visible = !self;
   if (f.label) f.label.visible = !self;
   if (f.sit && f.state !== 'fight') {
@@ -985,7 +991,7 @@ function updatePlayer(dt) {
   if (!tryMove(p, (pvx + p.kx) * dt, 0)) pvx = 0;
   if (!tryMove(p, 0, (pvz + p.kz) * dt)) pvz = 0;
   const r = Math.hypot(p.pos.x, p.pos.z);
-  const rmin = inA ? 0 : R0 + 0.45, rmax = inA ? 14.2 : R_OUT - 1.3;
+  const rmin = inA ? 0 : R0 + 0.45, rmax = inA ? FIGHT_R : R_OUT - 1.3;
   if (r > rmax || r < rmin) { const rr = clamp(r, rmin, rmax); const q = r < 1e-4 ? 1 : rr / r; p.pos.x *= q; p.pos.z *= q; if (r < 1e-4) p.pos.x = rmin; }
   p.speedNow = frozen ? 0 : Math.hypot(pvx, pvz);
   if (!frozen && keys.Space && p.onGround) { p.vy = 8.6; p.onGround = false; }
@@ -1019,12 +1025,15 @@ const fp = new THREE.Group(); camera.add(fp);
 const fpSword = makeSword(0.42); fpSword.traverse(o => o.castShadow = false);
 const fpApple = makeApple(0.9); fpApple.visible = false;
 const fpShovel = makeShovel(0.42); fpShovel.visible = false; fp.add(fpSword, fpApple, fpShovel);
+const fpArm = new THREE.Group(); const fpArmMesh = new THREE.Mesh(mcBox(0.2, 0.7, 0.2, 40, 16, 4, 12, 4), P.mesh.mat); fpArmMesh.position.y = 0.33; fpArm.add(fpArmMesh); fp.add(fpArm);
 function updateFP(t) {
   const v = viewed(), show = !!v && G.started && !G.paused;
   $('bottom').style.display = show ? 'flex' : 'none';
   $('cross').style.display = show ? 'block' : 'none';
   if (!v) { fpSword.visible = fpApple.visible = fpShovel.visible = false; return; }
   updateBottom(v);
+  fpArmMesh.material = v.mesh.mat; fpArm.visible = !v.dead;
+  { const e = v.swing < 1 ? Math.sin(v.swing * Math.PI) : 0, eat = v.eatT > 0 ? Math.sin(t * 24) * 0.01 : 0; fpArm.position.set(0.44, -0.78 + Math.sin(v.walk) * 0.012 - e * 0.1 + eat, -0.12 - e * 0.15); fpArm.rotation.set(-1.0 - e * 0.8, 0.15, -0.1); }
   const sel = v.isPlayer ? v.sel : (v.eatT > 0 ? 2 : 1);
   fpSword.visible = sel === 1 && !v.dead; fpApple.visible = sel === 2 && !v.dead; fpShovel.visible = sel === 3 && !v.dead;
   if (fpShovel.visible) { const e = v.swing < 1 ? Math.sin(v.swing * Math.PI) : 0; fpShovel.position.set(0.36, -0.36 - e * 0.15, -0.55); fpShovel.rotation.set(-0.15 + e * 0.6, 0.5, -0.35); }
