@@ -147,6 +147,7 @@ const woodTex = canvasTex(32, 32, (g, s) => {
 }, { rep: 0.25 });
 
 const arenaTex = canvasTex(2048, 2048, (g, s) => {
+  g.fillStyle = 'rgb(214,190,140)'; g.fillRect(0, 0, s, s);
   for (let i = 0; i < 360000; i++) {
     const n = (Math.random() - 0.5) * 30;
     g.fillStyle = `rgb(${cl(214 + n)},${cl(190 + n)},${cl(140 + n)})`;
@@ -398,31 +399,74 @@ function labelSprite(text, color) {
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false }));
   s.scale.set(2.2, 0.44, 1); return s;
 }
-function makeHuman(shirt, skin, hair, isPlayer) {
-  const M = c => new THREE.MeshStandardMaterial({ color: c, map: clothTex, roughness: 0.9 });
-  const mShirt = M(shirt), mPants = M(0x2b3a67), mSkin = M(skin), mHair = M(hair);
+// ---------- Minecraft-Skin (64x64) & Figur ----------
+const PXM = 0.05625;                                   // 1 Skin-Pixel in Metern (32 px = 1,8 m)
+function mcBox(w, h, d, u, v, px, py, pz) {
+  const g = new THREE.BoxGeometry(w, h, d), uv = g.attributes.uv;
+  const rect = (f, x0, y0, x1, y1) => { const U0 = x0 / 64, U1 = x1 / 64, V0 = 1 - y1 / 64, V1 = 1 - y0 / 64, i = f * 4; uv.setXY(i, U0, V1); uv.setXY(i + 1, U1, V1); uv.setXY(i + 2, U0, V0); uv.setXY(i + 3, U1, V0); };
+  rect(0, u, v + pz, u + pz, v + pz + py);                 // +x (rechte Seite)
+  rect(1, u + pz + px, v + pz, u + 2 * pz + px, v + pz + py); // -x
+  rect(2, u + pz, v, u + pz + px, v + pz);                 // oben
+  rect(3, u + pz + px, v, u + pz + 2 * px, v + pz);        // unten
+  rect(4, u + 2 * pz + px, v + pz, u + 2 * pz + 2 * px, v + pz + py); // hinten
+  rect(5, u + pz, v + pz, u + pz + px, v + pz + py);       // vorne
+  return g;
+}
+function makeSkin(shirt, skin, hair, pants) {
+  const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
+  const hex = n => '#' + n.toString(16).padStart(6, '0');
+  const fill = (x, y, w, h, col, v = 16) => {
+    const r = (col >> 16) & 255, gg = (col >> 8) & 255, b = col & 255;
+    for (let i = 0; i < w; i++) for (let j = 0; j < h; j++) { const n = (Math.random() - 0.5) * v; g.fillStyle = `rgb(${cl(r + n)},${cl(gg + n)},${cl(b + n)})`; g.fillRect(x + i, y + j, 1, 1); }
+  };
+  const px = (x, y, col) => { g.fillStyle = col; g.fillRect(x, y, 1, 1); };
+  // Kopf (0,0): oben 8-16/0-8, rechts 0-8, vorne 8-16, links 16-24, hinten 24-32; y 8-16
+  fill(0, 8, 32, 8, skin, 10); fill(8, 0, 16, 8, hair, 14);
+  fill(24, 8, 8, 8, hair, 14);                               // Hinterkopf
+  fill(0, 8, 8, 3, hair, 14); fill(16, 8, 8, 3, hair, 14);  // Haare an den Seiten
+  fill(8, 8, 8, 2, hair, 14); px(8, 10, hex(hair)); px(15, 10, hex(hair)); px(8, 11, hex(hair)); px(15, 11, hex(hair)); // Pony
+  px(9, 12, '#ffffff'); px(10, 12, '#3b3fa8'); px(14, 12, '#ffffff'); px(13, 12, '#3b3fa8');           // Augen
+  px(11, 13, '#b98260'); px(12, 13, '#b98260'); px(11, 14, '#8a4a3a'); px(12, 14, '#8a4a3a');          // Nase/Mund
+  // Körper (16,16): vorne 20-28/20-32 …
+  fill(16, 16, 24, 16, shirt, 14); fill(20, 20, 8, 12, shirt, 10);
+  fill(20, 30, 8, 2, shirt, 30);
+  // Arme (40,16): Ärmel oben, Haut unten
+  fill(40, 16, 16, 16, skin, 10); fill(40, 16, 16, 8, shirt, 12);
+  // Beine (0,16): Hose + Schuhe
+  fill(0, 16, 16, 16, pants, 14); fill(0, 28, 16, 4, 0x4a4a4f, 14);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter;
+  return t;
+}
+function makeShovel(sc = 1) {
+  const g = new THREE.Group();
+  const wood = new THREE.MeshStandardMaterial({ color: 0x8a5a2b, roughness: 1 }), iron = new THREE.MeshStandardMaterial({ color: 0xd8dde4, metalness: 0.35, roughness: 0.35 });
+  const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.95, 0.07), wood); shaft.position.y = 0.4;
+  const grip = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.07, 0.07), wood); grip.position.y = -0.08;
+  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.34, 0.05), iron); blade.position.y = 1.0;
+  const tipb = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.1, 0.05), iron); tipb.position.y = 1.22;
+  g.add(shaft, grip, blade, tipb); g.scale.setScalar(sc); g.traverse(o => o.castShadow = true); return g;
+}
+function makeHuman(shirt, skin, hair) {
   const root = new THREE.Group();
-  const box = (w, h, d, mat, y, parent = root, x = 0) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, 0); m.castShadow = true; parent.add(m); return m; };
-  const body = box(0.5, 0.7, 0.26, mShirt, 1.05);
-  const faceMat = new THREE.MeshStandardMaterial({ map: FACE, roughness: 0.9 });
-  const head = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.46, 0.46), [mSkin, mSkin, mHair, mSkin, mSkin, faceMat]);
-  head.position.y = 1.62; head.castShadow = true; root.add(head);
-  const limb = (x, y, mat, h = 0.7, w = 0.24) => { const g = new THREE.Group(); g.position.set(x, y, 0); const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), mat); m.position.y = -h / 2; m.castShadow = true; g.add(m); root.add(g); return g; };
-  const legL = limb(-0.13, 0.7, mPants), legR = limb(0.13, 0.7, mPants);
-  const armL = limb(-0.37, 1.4, mShirt, 0.66, 0.22), armR = limb(0.37, 1.4, mShirt, 0.66, 0.22);
-  [armL, armR].forEach(a => { const h = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.14, 0.22), mSkin); h.position.y = -0.6; a.add(h); });
-  // Eiserne Rüstung (Helm, Brustplatte, Beinschutz, Stiefel, Schulterplatten)
+  const mat = new THREE.MeshStandardMaterial({ map: makeSkin(shirt, skin, hair, 0x3b4aa8), roughness: 0.95 });
+  const part = (geo, parent, x, y, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m; };
+  const body = part(mcBox(0.45, 0.675, 0.225, 16, 16, 8, 12, 4), root, 0, 1.0125);
+  const head = part(mcBox(0.45, 0.45, 0.45, 0, 0, 8, 8, 8), root, 0, 1.575);
+  const limb = (x, y, u, v) => { const g = new THREE.Group(); g.position.set(x, y, 0); part(mcBox(0.225, 0.675, 0.225, u, v, 4, 12, 4), g, 0, -0.3375); root.add(g); return g; };
+  const legL = limb(-0.1125, 0.675, 0, 16), legR = limb(0.1125, 0.675, 0, 16);
+  const armL = limb(-0.3375, 1.35, 40, 16), armR = limb(0.3375, 1.35, 40, 16);
+  // Eiserne Rüstung
   const iron = new THREE.MeshStandardMaterial({ color: 0xd3d9e2, metalness: 0.35, roughness: 0.4 });
-  const gold = new THREE.MeshStandardMaterial({ color: 0xe8b923, metalness: 0.85, roughness: 0.3 });
-  const add = (parent, w, h, d, mat, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m; };
-  add(head, 0.52, 0.17, 0.52, iron, 0, 0.2, 0); add(head, 0.52, 0.34, 0.08, iron, 0, -0.02, 0.22);
-  add(head, 0.07, 0.34, 0.5, iron, -0.235, -0.02, 0); add(head, 0.07, 0.34, 0.5, iron, 0.235, -0.02, 0);
-  add(head, 0.06, 0.12, 0.46, gold, 0, 0.32, 0); add(head, 0.06, 0.2, 0.05, iron, 0, 0.05, -0.245);
-  add(body, 0.58, 0.74, 0.34, iron, 0, 0, 0); add(body, 0.6, 0.07, 0.36, gold, 0, -0.3, 0); add(body, 0.14, 0.14, 0.02, gold, 0, 0.18, -0.18);
-  [legL, legR].forEach(l => { add(l, 0.29, 0.34, 0.29, iron, 0, -0.2, 0); add(l, 0.3, 0.17, 0.33, iron, 0, -0.62, -0.02); });
-  [armL, armR].forEach(a => add(a, 0.3, 0.2, 0.3, iron, 0, -0.06, 0));
-  const sword = makeSword(0.9); sword.position.set(0, -0.6, -0.06); sword.rotation.x = -Math.PI / 2; armR.add(sword);
-  const apple = makeApple(1.1); apple.position.set(0, -0.62, -0.14); apple.visible = false; armL.add(apple);
+  const gold = new THREE.MeshStandardMaterial({ color: 0xe8b923, metalness: 0.7, roughness: 0.3 });
+  const add = (parent, w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = true; parent.add(o); return o; };
+  add(head, 0.5, 0.15, 0.5, iron, 0, 0.19, 0); add(head, 0.5, 0.3, 0.06, iron, 0, -0.04, 0.23);
+  add(head, 0.06, 0.3, 0.48, iron, -0.24, -0.04, 0); add(head, 0.06, 0.3, 0.48, iron, 0.24, -0.04, 0);
+  add(head, 0.06, 0.1, 0.44, gold, 0, 0.29, 0); add(head, 0.05, 0.2, 0.05, iron, 0, 0.05, -0.245);
+  add(body, 0.5, 0.7, 0.29, iron, 0, 0, 0); add(body, 0.52, 0.06, 0.3, gold, 0, -0.29, 0); add(body, 0.12, 0.12, 0.02, gold, 0, 0.17, -0.155);
+  [legL, legR].forEach(l => { add(l, 0.26, 0.3, 0.26, iron, 0, -0.2, 0); add(l, 0.27, 0.15, 0.3, iron, 0, -0.6, -0.02); });
+  [armL, armR].forEach(a => add(a, 0.27, 0.17, 0.27, iron, 0, -0.06, 0));
+  const sword = makeSword(0.9); sword.position.set(0, -0.62, -0.06); sword.rotation.x = -Math.PI / 2; armR.add(sword);
+  const apple = makeApple(1.1); apple.position.set(0, -0.64, -0.14); apple.visible = false; armL.add(apple);
   return { root, body, head, legL, legR, armL, armR, sword, apple };
 }
 
@@ -450,7 +494,7 @@ let P = null;
       const f = {
         name, idx, isPlayer, mesh, team, seatK: idx, pos: new THREE.Vector3(), yaw: 0, pitch: 0, vy: 0, kx: 0, kz: 0, onGround: true,
         hp: MAX_HP, abs: 0, armor: ARMOR_PTS, apples: APPLES, eatT: 0, cd: 0, inv: 0, swing: 1, walk: 0, speedNow: 0,
-        sit: false, dead: false, deadT: 0, state: 'wait', total: 0, out: false, hurtT: 0, sel: 1,
+        sit: false, dead: false, deadT: 0, state: 'wait', total: 0, out: false, hurtT: 0, sel: 1, shovelCd: 0,
         skill: rand(0.55, 0.8), spd: rand(4.0, 4.9), aiT: 0, strafe: 1, padT: 0,
       };
       scene.add(mesh.root);
@@ -527,8 +571,8 @@ function drawBoard() {
 }
 
 // ---------- Sprungplatten ----------
-const PADS = [{ x: 0, z: -7 }, { x: 0, z: 7 }];
-const PAD_VY = 15.2;                    // ca. 4,5 m Höhe – hoch, aber nicht zu hoch
+const PADS = [];
+const PAD_VY = 15.2;                    // Schaufel-Sprung: ca. 4,5 m Höhe
 const padRings = [];
 {
   const arrow = canvasTex(128, 128, (g, w, h) => {
@@ -584,6 +628,10 @@ const icon = (rows, fill) => {
 const heartIcon = s => icon(HEART, s === 2 ? (x, y) => (x === 1 && y === 1) ? '#ffd0d0' : '#e11d1d' : s === 1 ? x => x <= 4 ? '#e11d1d' : '#3a0d0d' : () => '#3a0d0d');
 const goldIcon = () => icon(HEART, () => '#ffc928');
 const armorIcon = s => icon(SHIELD, s === 2 ? () => '#d4d9e0' : s === 1 ? x => x <= 4 ? '#d4d9e0' : '#3b4048' : () => '#3b4048');
+function pixIcon(draw) { const c = document.createElement('canvas'); c.width = c.height = 16; const g = c.getContext('2d'); draw((x, y, col) => { g.fillStyle = col; g.fillRect(x, y, 1, 1); }); return `<img src="${c.toDataURL()}" style="width:36px;height:36px;image-rendering:pixelated">`; }
+const ICON_SWORD = pixIcon(p => { for (let i = 0; i < 10; i++) { p(13 - i, 2 + i, '#e8eef6'); p(12 - i, 2 + i, '#9db0c6'); p(14 - i, 2 + i, '#9db0c6'); } p(14, 1, '#e8eef6'); for (let i = -2; i <= 2; i++) p(5 + i, 10 + i * -1 + 0, '#7a4a1e'); p(3, 12, '#7a4a1e'); p(2, 13, '#5a3414'); p(1, 14, '#5a3414'); p(4, 11, '#e8b923'); p(6, 9, '#e8b923'); p(5, 10, '#e8b923'); });
+const ICON_APPLE = pixIcon(p => { for (let y = 4; y < 14; y++) for (let x = 3; x < 13; x++) { const dx = x - 7.5, dy = y - 8.8; if (dx * dx + dy * dy < 22) p(x, y, (x < 6 && y < 8) ? '#fff4a0' : (x > 9 ? '#d9a100' : '#ffd23a')); } p(8, 3, '#6b4423'); p(8, 2, '#6b4423'); p(9, 2, '#3fae3f'); p(10, 2, '#3fae3f'); p(10, 3, '#3fae3f'); });
+const ICON_SHOVEL = pixIcon(p => { for (let i = 0; i < 9; i++) { p(3 + i, 13 - i, '#8a5a2b'); p(4 + i, 13 - i, '#6b4423'); } p(1, 12, '#6b4423'); p(2, 12, '#6b4423'); p(2, 14, '#6b4423'); p(1, 14, '#6b4423'); for (let y = 0; y < 5; y++) for (let x = 0; x < 5; x++) p(10 + x - 0, 1 + y, (x + y) % 5 === 0 ? '#9db0c6' : '#dfe6ee'); p(14, 5, '#9db0c6'); });
 $('hot').innerHTML = Array.from({ length: 9 }, (_, i) => `<div class="slot" id="sl${i}"></div>`).join('');
 const hud = {
   big(t, s = '', ms = 2200) {
@@ -597,7 +645,7 @@ const hud = {
 let lastBottomKey = '';
 function updateBottom(v) {
   const sel = v.isPlayer ? v.sel : (v.eatT > 0 ? 2 : 1);
-  const key = `${v.idx}|${Math.ceil(v.hp)}|${Math.ceil(v.abs)}|${v.armor}|${v.apples}|${sel}`;
+  const key = `${v.idx}|${Math.ceil(v.hp)}|${Math.ceil(v.abs)}|${v.armor}|${v.apples}|${sel}|${Math.ceil(Math.max(0, v.shovelCd) * 5)}`;
   if (key === lastBottomKey) return; lastBottomKey = key;
   let h = '', a = '', ab = '';
   for (let i = 0; i < 10; i++) { const x = v.hp - i * 2; h += heartIcon(x >= 2 ? 2 : x >= 1 ? 1 : 0); }
@@ -606,7 +654,7 @@ function updateBottom(v) {
   $('hearts').innerHTML = h; $('armor').innerHTML = a; $('abs').innerHTML = ab;
   for (let i = 0; i < 9; i++) {
     const el = $('sl' + i); el.className = 'slot' + (i + 1 === sel ? ' sel' : '');
-    el.innerHTML = i === 0 ? '🗡️' : i === 1 ? `🍎<b>${v.apples}</b>` : '';
+    el.innerHTML = i === 0 ? ICON_SWORD : i === 1 ? `${ICON_APPLE}<b>${v.apples}</b>` : i === 2 ? `${ICON_SHOVEL}<div style="position:absolute;left:0;right:0;bottom:0;height:${v.shovelCd > 0 ? Math.min(100, v.shovelCd / 4.5 * 100) : 0}%;background:rgba(0,0,0,.55)"></div>` : '';
   }
 }
 function updateScoreHud() {
@@ -660,7 +708,7 @@ function updateInfo() {
 function resetFighterForRound(f, x, yaw, z = 0) {
   f.state = 'fight'; f.sit = false; f.dead = false; f.deadT = 0;
   f.hp = MAX_HP; f.abs = 0; f.apples = APPLES; f.eatT = 0; f.cd = 0.4; f.inv = 0; f.kx = f.kz = 0; f.vy = 0; f.padT = 0;
-  f.pos.set(x, 0, z); f.yaw = yaw; f.pitch = 0; f.onGround = true; f.sel = 1; f.swing = 1;
+  f.pos.set(x, 0, z); f.yaw = yaw; f.pitch = 0; f.onGround = true; f.sel = 1; f.swing = 1; f.shovelCd = 2;
 }
 function spawnTeam(team, side) {
   const n = team.members.length;
@@ -780,11 +828,20 @@ function trySwing(att, def, auto) {
   att.cd = att.isPlayer ? 0.55 : rand(0.6, 0.95); att.swing = 0; if (att === viewed()) sfx.swing();
   if (G.phase !== 'fight' || !def || def.dead) return false;
   _v.subVectors(def.pos, att.pos); const dy = Math.abs(_v.y); _v.y = 0; const dist = _v.length();
+  // Kopftreffer: von oben (fallend) aufs Haupt = sofort K.O.
+  if (att.pos.y - def.pos.y > 1.2 && dist < 1.25 && att.vy < 1) {
+    def.inv = 0; def.hp = 0; sfx.hit(); if (def.isPlayer) hud.flashHit();
+    die(def, att); hud.big('KOPFTREFFER!', `${att.name} ➜ ${def.name}`, 1600); return true;
+  }
   if (dist > 3.2 || dy > 2.4) return false;
   if (dist > 0.6) { _v.normalize(); _f.set(-Math.sin(att.yaw), 0, -Math.cos(att.yaw)); if (_v.dot(_f) < 0.72) return false; }
   if (auto && Math.random() > att.skill) return false;
   const crit = att.isPlayer && att.vy < -1.5 && !att.onGround;
   return damage(def, att, crit ? SWORD_DMG * 1.5 : SWORD_DMG);
+}
+function useShovel(f) {
+  if (f.shovelCd > 0 || !f.onGround || f.dead || G.phase !== 'fight') return false;
+  f.vy = PAD_VY; f.onGround = false; f.shovelCd = 4.5; f.swing = 0; if (f === viewed()) sfx.boing(); return true;
 }
 function startEat(f) { if (f.eatT > 0 || f.apples <= 0 || f.dead) return; f.eatT = EAT_TIME; }
 function finishEat(f) { f.apples--; f.hp = Math.min(MAX_HP, f.hp + 8); f.abs = 4; if (f === viewed()) sfx.done(); }
@@ -807,15 +864,18 @@ function botAI(b, dt) {
   b.yaw += dy * Math.min(1, dt * 10);
   const ty = o.pos.y + 1.2 - (b.pos.y + 1.62);
   b.pitch = lerp(b.pitch, clamp(Math.atan2(ty, Math.max(dist, 0.5)), -1.2, 1.2), Math.min(1, dt * 8));
-  b.aiT -= dt; if (b.aiT <= 0) { b.aiT = rand(0.5, 1.4); b.strafe = Math.random() < 0.5 ? -1 : 1; b.backoff = Math.random() < 0.22; if (Math.random() < 0.07 && b.apples >= 0) b.padT = 2.2; }
+  b.aiT -= dt; if (b.aiT <= 0) { b.aiT = rand(0.5, 1.4); b.strafe = Math.random() < 0.5 ? -1 : 1; b.backoff = Math.random() < 0.22 }
   let mv = 0;
-  if (goPad) mv = 1; else if (dist > 2.3) mv = 1; else if (dist < 1.3 || b.backoff) mv = -0.6;
+  if (goPad) mv = 1; else if (!b.onGround && b.pos.y > 1.2) mv = dist > 0.5 ? 1 : 0; else if (dist > 2.3) mv = 1; else if (dist < 1.3 || b.backoff) mv = -0.6;
   const st = goPad ? 0 : b.strafe * (dist < 4 ? 0.7 : 0.2);
   const sp = b.spd * (b.eatT > 0 ? 0.45 : 1);
   const vx = tx * mv * sp + tz * st * sp * 0.6, vz = tz * mv * sp - tx * st * sp * 0.6;
   b.pos.x += vx * dt; b.pos.z += vz * dt;
   b.speedNow = Math.hypot(vx, vz);
   if (b.eatT <= 0 && b.apples > 0 && b.hp <= 8 && (dist > 3 || Math.random() < dt * 0.8)) startEat(b);
+  // Schaufel: hochfliegen und von oben zuschlagen
+  if (b.onGround && b.shovelCd <= 0 && dist > 2.5 && dist < 7 && b.eatT <= 0 && Math.random() < dt * 0.5) useShovel(b);
+  if (!b.onGround && b.pos.y - o.pos.y > 1.2 && dist < 1.25 && b.vy < 1) { b.cd = 0; b.skill = Math.max(b.skill, 0.9); trySwing(b, o, true); }
   if (!goPad && b.cd <= 0 && dist < 2.9 && b.eatT <= 0 && Math.random() < dt * 5) trySwing(b, o, true);
 }
 function separate(a, b) {
@@ -825,7 +885,7 @@ function separate(a, b) {
 function updateFighters(dt, t) {
   const m = G.match;
   fighters.forEach(f => {
-    f.cd -= dt; f.inv -= dt; if (f.swing < 1) f.swing = Math.min(1, f.swing + dt / 0.28);
+    f.cd -= dt; f.inv -= dt; f.shovelCd -= dt; if (f.swing < 1) f.swing = Math.min(1, f.swing + dt / 0.28);
     if (f.hurtT > 0) f.hurtT -= dt;
     if (f.eatT > 0) { f.eatT -= dt; if (f.eatT <= 0) finishEat(f); }
     if (f.dead) f.deadT += dt;
@@ -894,6 +954,7 @@ addEventListener('keydown', e => {
   keys[e.code] = true;
   if (e.code === 'Digit1' && P.state === 'fight') P.sel = 1;
   if (e.code === 'Digit2' && P.state === 'fight') P.sel = 2;
+  if (e.code === 'Digit3' && P.state === 'fight') P.sel = 3;
   lastBottomKey = '';
   if (e.code === 'KeyF' && canFight(P)) startEat(P);
   if (e.code === 'KeyE' && VIEW) { VIEW = null; lastBottomKey = ''; updateInfo(); }
@@ -902,6 +963,7 @@ addEventListener('keydown', e => {
   if (e.code === 'Space') e.preventDefault();
 });
 addEventListener('keyup', e => keys[e.code] = false);
+addEventListener('wheel', e => { if (!G.paused && P.state === 'fight') { P.sel = ((P.sel - 1 + (e.deltaY > 0 ? 1 : 2)) % 3) + 1; lastBottomKey = ''; } });
 addEventListener('mousedown', e => {
   if (G.paused) return;
   if (P.state === 'fight') { if (e.button === 0) mouseL = true; if (e.button === 2) mouseR = true; return; }
@@ -954,7 +1016,8 @@ function updatePlayer(dt) {
     const foes = foesOf(p);
     let tgt = null, best = 1e9;
     foes.forEach(e => { const dx = e.pos.x - p.pos.x, dz = e.pos.z - p.pos.z; const a = Math.atan2(-dx, -dz); let d = Math.abs(Math.atan2(Math.sin(a - p.yaw), Math.cos(a - p.yaw))); const dist = Math.hypot(dx, dz) + d * 3; if (dist < best) { best = dist; tgt = e; } });
-    if (mouseR || (mouseL && p.sel === 2)) startEat(p);
+    if (mouseL && p.sel === 3) useShovel(p);
+    else if (mouseR || (mouseL && p.sel === 2)) startEat(p);
     else if (mouseL && p.sel === 1) trySwing(p, tgt, false);
   }
 }
@@ -974,15 +1037,16 @@ function updateCamera() {
 const fp = new THREE.Group(); camera.add(fp);
 const fpSword = makeSword(0.42); fpSword.traverse(o => o.castShadow = false);
 const fpApple = makeApple(0.9); fpApple.visible = false;
-fp.add(fpSword, fpApple);
+const fpShovel = makeShovel(0.42); fpShovel.visible = false; fp.add(fpSword, fpApple, fpShovel);
 function updateFP(t) {
   const v = viewed(), show = !!v && G.started && !G.paused;
   $('bottom').style.display = show ? 'flex' : 'none';
   $('cross').style.display = show ? 'block' : 'none';
-  if (!v) { fpSword.visible = fpApple.visible = false; return; }
+  if (!v) { fpSword.visible = fpApple.visible = fpShovel.visible = false; return; }
   updateBottom(v);
   const sel = v.isPlayer ? v.sel : (v.eatT > 0 ? 2 : 1);
-  fpSword.visible = sel === 1 && !v.dead; fpApple.visible = sel === 2 && !v.dead;
+  fpSword.visible = sel === 1 && !v.dead; fpApple.visible = sel === 2 && !v.dead; fpShovel.visible = sel === 3 && !v.dead;
+  if (fpShovel.visible) { const e = v.swing < 1 ? Math.sin(v.swing * Math.PI) : 0; fpShovel.position.set(0.36, -0.36 - e * 0.15, -0.55); fpShovel.rotation.set(-0.15 + e * 0.6, 0.5, -0.35); }
   const bob = Math.sin(v.walk) * 0.012 * Math.min(1, v.speedNow / 3);
   if (fpSword.visible) {
     const e = v.swing < 1 ? Math.sin(v.swing * Math.PI) : 0;
