@@ -1,4 +1,8 @@
 import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 /* =====================================================================
    MVP ARENA – Turnier mit Tribüne, Kill-Anzeige, Schwert & goldenen Äpfeln
@@ -40,14 +44,24 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
+renderer.setClearColor(0xcfe3f5);
 document.body.prepend(renderer.domElement);
 
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0xcfe3f5, 80, 260);
 const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.05, 600);
 scene.add(camera);
+// Nachbearbeitung: 4x MSAA, Bloom (Gold, Sonne, Anzeige), Tonemapping
+const PR = Math.min(window.devicePixelRatio, 2);
+const rt = new THREE.WebGLRenderTarget(innerWidth * PR, innerHeight * PR, { samples: 4, type: THREE.HalfFloatType });
+const composer = new EffectComposer(renderer, rt);
+composer.setPixelRatio(PR);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.28, 0.6, 0.92);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
 addEventListener('resize', () => {
-  renderer.setSize(innerWidth, innerHeight);
+  renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight);
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
 });
@@ -72,7 +86,7 @@ scene.add(new THREE.HemisphereLight(0xcfe4ff, 0x6f8a52, 1.15));
 const sun = new THREE.DirectionalLight(0xfff0d4, 2.7);
 sun.position.set(38, 62, 24);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.mapSize.set(4096, 4096);
 Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, near: 10, far: 160 });
 sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.04;
@@ -131,8 +145,8 @@ const woodTex = canvasTex(32, 32, (g, s) => {
   }
 }, { rep: 0.25 });
 
-const arenaTex = canvasTex(1024, 1024, (g, s) => {
-  for (let i = 0; i < 90000; i++) {
+const arenaTex = canvasTex(2048, 2048, (g, s) => {
+  for (let i = 0; i < 360000; i++) {
     const n = (Math.random() - 0.5) * 30;
     g.fillStyle = `rgb(${cl(214 + n)},${cl(190 + n)},${cl(140 + n)})`;
     g.fillRect(Math.random() * s, Math.random() * s, 4, 4);
@@ -159,7 +173,7 @@ const ground = new THREE.Mesh(new THREE.CircleGeometry(300, 48), new THREE.MeshS
 ground.rotation.x = -Math.PI / 2; ground.position.y = -0.02; ground.receiveShadow = true;
 scene.add(ground);
 
-const arenaFloor = new THREE.Mesh(new THREE.CircleGeometry(R0, 64), new THREE.MeshStandardMaterial({ map: arenaTex, roughness: 1 }));
+const arenaFloor = new THREE.Mesh(new THREE.CircleGeometry(R0, 96), new THREE.MeshStandardMaterial({ map: arenaTex, roughness: 1 }));
 arenaFloor.rotation.x = -Math.PI / 2; arenaFloor.position.y = 0.01; arenaFloor.receiveShadow = true;
 // Textur deckt nur R_ARENA ab: UV an Radius 16 anpassen
 arenaFloor.material.map.repeat.set(R0 / R_ARENA, R0 / R_ARENA);
@@ -929,7 +943,7 @@ function frame(now) {
     updateFP(dt, t);
   }
   updateCrowd(t, G.cheer);
-  renderer.render(scene, camera);
+  composer.render();
 }
 drawBoard();
 requestAnimationFrame(frame);
