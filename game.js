@@ -39,10 +39,10 @@ function seatInfo(k) {
 
 // ---------- Renderer / Szene ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-let curPR = Math.min(window.devicePixelRatio, 1.5); const MAXPR = curPR;
+let curPR = Math.min(window.devicePixelRatio, 1.25); const MAXPR = curPR;
 renderer.setPixelRatio(curPR);
 renderer.setSize(innerWidth, innerHeight);
-renderer.shadowMap.enabled = true;
+renderer.shadowMap.enabled = true; renderer.shadowMap.autoUpdate = false;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.NoToneMapping;
 renderer.toneMappingExposure = 1.05;
@@ -50,8 +50,8 @@ renderer.setClearColor(0xcfe3f5);
 document.body.prepend(renderer.domElement);
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.Fog(0xcfe3f5, 80, 260);
-const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.05, 600);
+scene.fog = new THREE.Fog(0xcfe3f5, 60, 190);
+const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.05, 240);
 scene.add(camera);
 // Nachbearbeitung: 4x MSAA, Bloom (Gold, Sonne, Anzeige), Tonemapping
 const rt = new THREE.WebGLRenderTarget(innerWidth * curPR, innerHeight * curPR, { samples: 4, type: THREE.HalfFloatType });
@@ -87,7 +87,7 @@ scene.add(new THREE.HemisphereLight(0xdcecff, 0x7a8f5a, 1.25));
 const sun = new THREE.DirectionalLight(0xfff4dc, 1.9);
 sun.position.set(38, 62, 24);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.mapSize.set(1536, 1536);
 Object.assign(sun.shadow.camera, { left: -36, right: 36, top: 36, bottom: -36, near: 10, far: 160 });
 sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.04;
@@ -208,9 +208,9 @@ const crowdCells = [];
     }
   }
   blocks(mat.sand, floor);
-  blocks(mat.stonebrick, stands);
-  blocks(mat.wool, wool);
-  blocks(mat.gold, vip);
+  blocks(mat.stonebrick, stands, { cast: false });
+  blocks(mat.wool, wool, { cast: false });
+  blocks(mat.gold, vip, { cast: false });
   blocks(mat.glass, glass, { cast: false, recv: false });
   blocks(mat.gold, rim.map(b => ({ ...b, c: undefined })), { cast: false });
   // Pfeiler (Holzstämme) und Dach (Bretter)
@@ -238,7 +238,7 @@ const crowdCells = [];
 // ---------- Publikum (Minecraft-Spieler auf den Rängen) ----------
 const crowd = [];
 {
-  const people = crowdCells.filter(() => Math.random() < 0.6);
+  const people = crowdCells.filter(() => Math.random() < 0.5);
   const mkInst = (geo, n) => { const m = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ map: clothTex, roughness: 0.9 }), n); m.castShadow = false; scene.add(m); return m; };
   const tors = mkInst(new THREE.BoxGeometry(0.45, 0.62, 0.25), people.length), head = mkInst(new THREE.BoxGeometry(0.4, 0.4, 0.4), people.length), legs = mkInst(new THREE.BoxGeometry(0.4, 0.2, 0.55), people.length);
   const shirts = [0xc2231f, 0x2458c7, 0xffffff, 0xe8b923, 0x2f9e44, 0x222222, 0x8e44ad, 0xf08c00, 0x00a8e8], skins = [0xf1c39b, 0xe0a97c, 0xc68642, 0x8d5524, 0xffdbb0], col = new THREE.Color();
@@ -271,7 +271,7 @@ const vh = (x, z) => { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; r
 const vnoise = (x, z) => { const ix = Math.floor(x), iz = Math.floor(z), fx = x - ix, fz = z - iz, sx = fx * fx * (3 - 2 * fx), sz = fz * fz * (3 - 2 * fz); return lerp(lerp(vh(ix, iz), vh(ix + 1, iz), sx), lerp(vh(ix, iz + 1), vh(ix + 1, iz + 1), sx), sz); };
 const hillH = (cx, cz) => { const r = Math.hypot(cx + 0.5, cz + 0.5); if (r < 44) return 0; const n = vnoise(cx * 0.05 + 7, cz * 0.05 + 3) * 0.7 + vnoise(cx * 0.13, cz * 0.13) * 0.3, fade = Math.min(1, (r - 44) / 18); return Math.max(0, Math.floor((n - 0.48) * 18 * fade)); };
 {
-  const tops = [], dirt = [], H = 110;
+  const tops = [], dirt = [], H = 78;
   const hh = (x, z) => hillH(x, z);
   for (let cx = -H; cx < H; cx++) for (let cz = -H; cz < H; cz++) {
     const h = hh(cx, cz); if (h <= 0) continue;
@@ -281,8 +281,8 @@ const hillH = (cx, cz) => { const r = Math.hypot(cx + 0.5, cz + 0.5); if (r < 44
   }
   blocks(mat.grassBlock, tops, { cast: false, recv: false }); blocks(mat.dirt, dirt, { cast: false, recv: false });
   const logs = [], leaves = [];
-  for (let n = 0; n < 130; n++) {
-    const a = Math.random() * TAU, r = rand(38, 105), cx = Math.floor(Math.cos(a) * r), cz = Math.floor(Math.sin(a) * r), base = hh(cx, cz), th = 4 + (Math.random() * 2 | 0);
+  for (let n = 0; n < 70; n++) {
+    const a = Math.random() * TAU, r = rand(38, 78), cx = Math.floor(Math.cos(a) * r), cz = Math.floor(Math.sin(a) * r), base = hh(cx, cz), th = 4 + (Math.random() * 2 | 0);
     for (let L = 0; L < th; L++) logs.push({ x: cx + 0.5, y: base + L + 0.5, z: cz + 0.5 });
     for (let dy = th - 2; dy <= th + 1; dy++) {
       const rad = dy <= th - 1 ? 2 : dy === th ? 1 : 1;
@@ -513,7 +513,7 @@ const modeName = `${MODE} vs ${MODE}`;
 const G = { phase: 'lobby', t: 0, mi: -1, match: null, started: false, paused: true, cheer: 0, time: 0, roundNo: 1, placed: false };
 let VIEW = null;                       // gerade beobachteter Kämpfer (POV)
 const viewed = () => P.state === 'fight' ? P : (VIEW && VIEW.state === 'fight' ? VIEW : null);
-window.__startMatch = i => startMatch(i); window.__G = G; window.__P = P; window.__fighters = fighters; window.__matches = matches;
+window.__R = renderer; window.__startMatch = i => startMatch(i); window.__G = G; window.__P = P; window.__fighters = fighters; window.__matches = matches;
 window.__setView = f => { VIEW = f; };
 
 // ---------- Scoreboard (Würfel über der Arena) ----------
@@ -1064,7 +1064,7 @@ if (location.hash === '#debug') { G.debugLook = true; startGame(); }
 updateBracket(); updateInfo();
 
 // ---------- Hauptschleife (mit automatischer Auflösungs-Anpassung) ----------
-let useComposer = true, last = performance.now(), infoT = 0, ftAcc = 0, ftN = 0, crowdT = 0;
+let frameNo = 0, useComposer = false, last = performance.now(), infoT = 0, ftAcc = 0, ftN = 0, crowdT = 0;
 function adaptRes(dtRaw) {
   ftAcc += dtRaw; ftN++;
   if (ftN < 40) return;
@@ -1091,7 +1091,8 @@ function frame(now) {
     if (boardDirty) drawBoard();
     updateScoreHud(); updateFP(t);
   }
-  crowdT -= raw; if (crowdT <= 0 || G.cheer <= 0) { if (crowdT <= 0) crowdT = 1 / 30; updateCrowd(t, G.cheer); }
+  crowdT -= raw; if (crowdT <= 0 || G.cheer <= 0) { if (crowdT <= 0) crowdT = 1 / 20; updateCrowd(t, G.cheer); }
+  frameNo++; renderer.shadowMap.needsUpdate = (frameNo & 1) === 0;
   if (useComposer) composer.render(); else renderer.render(scene, camera);
 }
 drawBoard();
