@@ -2,133 +2,204 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>MVP Arena</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MVP Arena – Das Minecraft-Turnier im Browser</title>
+<meta name="description" content="MVP Arena: Kämpfe im Turnier 1v1, 2v2 oder 3v3 mit Schwert, goldenen Äpfeln und der Schaufel. Erster mit 3 Kills gewinnt. Kostenlos im Browser spielen.">
 <style>
-  html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:"Lucida Console","Courier New",monospace;font-weight:700;color:#fff;user-select:none}
-  canvas{display:block}
-  .hud{position:fixed;pointer-events:none;text-shadow:2px 2px 0 #3f3f3f}
-  #chat{position:fixed;left:8px;bottom:96px;font-size:14px;pointer-events:none;text-shadow:2px 2px 0 #3f3f3f;max-width:46vw}
-  #chat div{background:rgba(0,0,0,.42);padding:2px 6px;margin-top:1px;color:#fff}
-  #score{top:10px;left:50%;transform:translateX(-50%);display:none;align-items:center;gap:18px;background:rgba(10,12,20,.72);border:2px solid #e8b923;border-radius:0;padding:8px 22px}
-  #score .side{display:flex;flex-direction:column;align-items:center;min-width:130px}
-  #score .nm{font-weight:700;font-size:18px}
-  #score .mem{font-size:11px;opacity:.75}
-  #score .pips{font-size:20px;letter-spacing:3px;color:#e8b923}
-  #score .big{font-size:40px;font-weight:800;color:#ffd84a;min-width:110px;text-align:center}
-  #score .rd{font-size:12px;opacity:.8;text-align:center;letter-spacing:1px}
-  #pov{top:112px;left:50%;transform:translateX(-50%);display:none;text-align:center;background:rgba(10,12,20,.72);border-radius:8px;padding:6px 16px}
-  #pov b{font-size:20px;color:#ffd84a}
-  #pov small{display:block;opacity:.8;font-size:12px}
-  #bracket{top:10px;left:10px;background:rgba(10,12,20,.65);border-radius:0;padding:8px 12px;font-size:13px;line-height:1.55;min-width:215px}
-  #bracket h4{margin:0 0 4px;font-size:13px;color:#e8b923;letter-spacing:1px}
-  #bracket .cur{color:#ffd84a;font-weight:700}
-  #bracket .me{color:#7fe3ff}
-  #bracket .done{opacity:.55}
-  #modebar{position:fixed;top:10px;right:10px;z-index:8;display:flex;gap:6px;align-items:center;text-shadow:2px 2px 0 #3f3f3f}
-  #modebar button{font:700 14px inherit;font-family:inherit;color:#fff;text-shadow:2px 2px 0 #3f3f3f;background:#7d7d7d;border:2px solid #000;box-shadow:inset 2px 2px 0 #b8b8b8,inset -2px -2px 0 #4a4a4a;padding:6px 12px;cursor:pointer}
-  #modebar button.on{background:#6b8a3a;color:#ffff80;box-shadow:inset 2px 2px 0 #9bc25a,inset -2px -2px 0 #3d5220}
-  #modebar small{font-size:11px;opacity:.85}
-  #off{position:absolute;left:100%;margin-left:8px;bottom:0;width:48px;height:44px;background:#8b8b8b;border:3px solid #1a1a1a;box-shadow:inset 2px 2px 0 #373737,inset -2px -2px 0 #fff;display:flex;align-items:center;justify-content:center;box-sizing:content-box}
-  #totempop{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none;opacity:0;z-index:6}
-  @keyframes tpop{0%{opacity:0;transform:translate(-50%,-50%) scale(.2) rotate(-12deg)}25%{opacity:1;transform:translate(-50%,-50%) scale(1.1) rotate(4deg)}75%{opacity:1;transform:translate(-50%,-50%) scale(1)}100%{opacity:0;transform:translate(-50%,-50%) scale(1.3)}}
-  #info{top:56px;right:10px;background:rgba(10,12,20,.65);border-radius:0;padding:8px 12px;font-size:13px;max-width:240px;text-align:right}
-  #msg{top:24%;left:0;right:0;text-align:center}
-  #msg .t{font-size:58px;font-weight:900;letter-spacing:2px;color:#ffd84a;opacity:0;transition:opacity .25s}
-  #msg .s{font-size:24px;opacity:0;transition:opacity .25s;margin-top:4px}
-  #msg.on .t,#msg.on .s{opacity:1}
-  #cd{top:36%;left:0;right:0;text-align:center;font-size:120px;font-weight:900;color:#fff;opacity:0}
-  #cross{top:50%;left:50%;width:22px;height:22px;transform:translate(-50%,-50%);display:none}
-  #cross:before,#cross:after{content:"";position:absolute;background:rgba(255,255,255,.85);box-shadow:0 0 2px #000}
-  #cross:before{left:10px;top:3px;width:2px;height:16px}
-  #cross:after{top:10px;left:3px;height:2px;width:16px}
-  /* Minecraft-Leiste unten */
-  #bottom{bottom:8px;left:50%;transform:translateX(-50%);display:none;width:468px;flex-direction:column;gap:2px}
-  #bottom .row{display:flex;gap:0;height:19px;align-items:flex-end}
-  #bottom .row svg{margin-right:-1px;filter:drop-shadow(0 0 1px #000)}
-  #hot{display:flex;margin-top:3px;background:#3a3a3a;border:3px solid #1a1a1a;border-radius:2px;box-shadow:inset 0 0 0 2px #8b8b8b;width:462px;box-sizing:border-box;padding:2px}
-  .slot{width:48px;height:44px;position:relative;display:flex;align-items:center;justify-content:center;font-size:26px;background:#8b8b8b;box-shadow:inset 2px 2px 0 #373737,inset -2px -2px 0 #fff;margin-right:2px;box-sizing:border-box}
-  .slot:last-child{margin-right:0}
-  .slot.sel{outline:4px solid #fff;outline-offset:-1px;z-index:2;background:#9a9a9a}
-  .slot b{position:absolute;right:3px;bottom:0;font-size:14px;text-shadow:1px 1px 0 #000}
-  #eatbar{height:3px;background:#ffc928;width:0}
-  #flash{inset:0;background:radial-gradient(circle,rgba(255,0,0,0) 40%,rgba(200,0,0,.65));opacity:0;transition:opacity .35s}
-  #white{inset:0;background:#fff;opacity:0;transition:opacity .4s}
-  #ov{position:fixed;inset:0;background:rgba(5,8,16,.84);display:flex;align-items:center;justify-content:center;flex-direction:column;text-align:center;cursor:pointer;z-index:5}
-  #ov h1{font-size:72px;margin:0;letter-spacing:6px;color:#ffd84a;text-shadow:0 4px 0 #8a5d00,0 0 40px #ffb30088}
-  #ov h2{margin:6px 0 16px;font-weight:400;opacity:.85}
-  #modes{display:flex;gap:12px;margin-bottom:18px}
-  #modes button{font:700 22px inherit;font-family:inherit;color:#fff;text-shadow:2px 2px 0 #3f3f3f;background:#7d7d7d;border:3px solid #000;border-radius:0;box-shadow:inset 3px 3px 0 #b8b8b8,inset -3px -3px 0 #4a4a4a;padding:10px 28px;cursor:pointer}
-  #modes button.on{background:#6b8a3a;color:#ffff80;box-shadow:inset 3px 3px 0 #9bc25a,inset -3px -3px 0 #3d5220}
-  #ov .keys{display:grid;grid-template-columns:auto auto;gap:6px 22px;text-align:left;background:rgba(255,255,255,.06);padding:14px 24px;border-radius:0;font-size:15px}
-  #ov kbd{background:#333;border:1px solid #777;border-bottom-width:3px;border-radius:4px;padding:1px 7px;font-family:inherit}
-  #ov .go{margin-top:22px;font-size:22px;font-weight:700;color:#ffd84a;animation:p 1.2s infinite}
-  @keyframes p{50%{opacity:.35}}
-  #end{position:fixed;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;background:rgba(5,8,16,.7);text-align:center;z-index:4}
-  #end h1{font-size:60px;margin:0;color:#ffd84a}
-  #end p{font-size:26px;margin:8px}
+  :root { --gold:#ffd23f; --green:#5d8f2e; --dark:#14110d; --stone:#8b8b8b; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body { background: var(--dark); color: #f2ede3; font-family: "Courier New", ui-monospace, monospace; line-height: 1.5; overflow-x: hidden; }
+  a { color: inherit; }
+  .wrap { width: min(1100px, 92vw); margin: 0 auto; }
 
-  #setbtn,#adminHead,#adminBtns button,#settings button{font:700 14px inherit;font-family:inherit;color:#fff;text-shadow:2px 2px 0 #3f3f3f;background:#7d7d7d;border:2px solid #000;border-radius:0;box-shadow:inset 2px 2px 0 #b8b8b8,inset -2px -2px 0 #4a4a4a;padding:6px 12px;cursor:pointer}
-  #adminBtns button.on,#settings button.done{background:#6b8a3a;color:#ffff80;box-shadow:inset 2px 2px 0 #9bc25a,inset -2px -2px 0 #3d5220}
-  #setbtn{position:fixed;top:10px;left:10px;z-index:8}
-  #bracket{top:52px !important}
-  #settings{display:none;position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:420px;z-index:9;background:#3b3b3b;border:3px solid #000;box-shadow:inset 3px 3px 0 #6a6a6a,inset -3px -3px 0 #222;padding:16px 22px;text-shadow:2px 2px 0 #1a1a1a}
-  #settings h3{margin:0 0 10px;text-align:center;font-size:22px}
-  #settings label{display:block;margin:10px 0;font-size:14px}
-  #settings label b{color:#ffff80}
-  #settings input[type=range]{width:100%;accent-color:#6b8a3a}
-  #settings .two{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:12px 0}
-  #settings .done{width:100%;margin-top:6px;padding:10px}
-  #admin{position:fixed;left:8px;bottom:8px;z-index:8;width:250px}
-  #admincmd{display:none;width:100%;box-sizing:border-box;margin-bottom:4px;background:rgba(0,0,0,.85);color:#fff;border:2px solid #fff;padding:6px 8px;font:700 13px "Lucida Console","Courier New",monospace;outline:none}
-  #adminBtns{display:none;grid-template-columns:1fr 1fr;gap:4px;background:rgba(0,0,0,.78);padding:6px;border:2px solid #000;margin-bottom:4px}
-  #adminBtns button{font-size:12px;padding:5px 4px}
-  #cmd{display:none;position:fixed;left:8px;bottom:52px;width:430px;z-index:9;background:rgba(0,0,0,.78);color:#fff;border:2px solid #fff;padding:5px 8px;font:700 15px "Lucida Console","Courier New",monospace;outline:none}
-  #chat{bottom:96px !important}
+  /* Minecraft-Knöpfe */
+  .btn { display: inline-block; text-decoration: none; text-align: center; font: 700 20px/1 "Courier New", monospace; letter-spacing: 1px;
+    padding: 18px 34px; color: #fff; text-shadow: 2px 2px 0 #3a3a3a; background: #7d7d7d; cursor: pointer;
+    border: 3px solid #000; box-shadow: inset 3px 3px 0 #bdbdbd, inset -3px -3px 0 #545454; transition: transform .08s; }
+  .btn:hover { background: #8a9bd6; box-shadow: inset 3px 3px 0 #c9d3f5, inset -3px -3px 0 #5a67a0; }
+  .btn:active { transform: translateY(2px); }
+  .btn.play { background: var(--green); box-shadow: inset 3px 3px 0 #9fd160, inset -3px -3px 0 #3a5a1a; font-size: 26px; padding: 22px 52px; }
+  .btn.play:hover { background: #6fa83a; box-shadow: inset 3px 3px 0 #b4e57a, inset -3px -3px 0 #3f6a1c; }
+
+  /* Navigation */
+  nav { position: fixed; inset: 0 0 auto 0; z-index: 10; background: rgba(15,12,8,.82); backdrop-filter: blur(6px); border-bottom: 3px solid #000; }
+  nav .wrap { display: flex; align-items: center; justify-content: space-between; height: 62px; }
+  .logo { font-weight: 700; font-size: 22px; color: var(--gold); text-decoration: none; text-shadow: 2px 2px 0 #5a4300; letter-spacing: 2px; }
+  nav ul { display: flex; gap: 26px; list-style: none; align-items: center; }
+  nav ul a { text-decoration: none; font-size: 15px; opacity: .85; }
+  nav ul a:hover { color: var(--gold); opacity: 1; }
+  nav .btn { padding: 10px 20px; font-size: 15px; }
+
+  /* Hero */
+  .hero { position: relative; min-height: 100vh; display: flex; align-items: center; justify-content: center; text-align: center; padding: 110px 0 70px;
+    background: linear-gradient(180deg, rgba(10,8,5,.55), rgba(10,8,5,.35) 40%, var(--dark) 100%), url(img/arena.jpg) center/cover no-repeat; image-rendering: pixelated; }
+  .badge { display: inline-block; background: #000a; border: 2px solid var(--gold); color: var(--gold); padding: 6px 16px; font-size: 14px; letter-spacing: 2px; margin-bottom: 22px; }
+  h1 { font-size: clamp(48px, 11vw, 128px); line-height: .95; color: var(--gold); letter-spacing: 4px;
+    text-shadow: 4px 4px 0 #7a5a00, 8px 8px 0 #000; }
+  .hero p.sub { font-size: clamp(17px, 2.6vw, 24px); max-width: 720px; margin: 28px auto 38px; text-shadow: 2px 2px 0 #000; }
+  .hero .cta { display: flex; gap: 18px; justify-content: center; flex-wrap: wrap; }
+  .modes { margin-top: 30px; font-size: 15px; opacity: .9; text-shadow: 1px 1px 0 #000; }
+  .modes b { color: var(--gold); }
+
+  /* Sektionen */
+  section { padding: 90px 0; }
+  h2 { font-size: clamp(30px, 5vw, 46px); color: var(--gold); text-shadow: 3px 3px 0 #000; margin-bottom: 14px; letter-spacing: 2px; }
+  .lead { max-width: 680px; opacity: .85; margin-bottom: 44px; font-size: 18px; }
+  .stone { background: #1d1a16; border-block: 3px solid #000; }
+
+  /* Feature-Karten */
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 22px; }
+  .card { background: #2a2620; border: 3px solid #000; box-shadow: inset 3px 3px 0 #4a443a, inset -3px -3px 0 #181510; padding: 26px 22px; }
+  .card .ico { width: 56px; height: 56px; image-rendering: pixelated; margin-bottom: 16px; display: block; }
+  .card h3 { font-size: 20px; color: #fff; margin-bottom: 8px; }
+  .card p { font-size: 15px; opacity: .8; }
+
+  /* Screens */
+  .shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 24px; }
+  .shots figure { border: 4px solid #000; box-shadow: 0 0 0 3px var(--gold); background: #000; }
+  .shots img { display: block; width: 100%; height: auto; }
+  .shots figcaption { padding: 12px 16px; font-size: 14px; background: #000; color: var(--gold); letter-spacing: 1px; }
+
+  /* Steuerung */
+  .keys { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px 40px; }
+  .keys div { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; font-size: 16px; }
+  kbd { white-space: nowrap; min-width: 44px; text-align: center; padding: 6px 10px; background: #bbb; color: #222; font: 700 15px "Courier New", monospace;
+    border: 2px solid #000; box-shadow: inset -2px -3px 0 #7d7d7d; }
+
+  /* Schritte */
+  .steps { counter-reset: s; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 22px; }
+  .steps div { counter-increment: s; position: relative; padding: 26px 22px 22px 22px; background: #2a2620; border: 3px solid #000; }
+  .steps div::before { content: counter(s); display: block; font-size: 38px; font-weight: 700; color: var(--gold); text-shadow: 2px 2px 0 #000; margin-bottom: 6px; }
+  .steps b { display: block; margin-bottom: 4px; }
+  .steps span { font-size: 14px; opacity: .8; }
+
+  /* Schluss-CTA */
+  .final { text-align: center; padding: 110px 0; background: linear-gradient(0deg, rgba(10,8,5,.6), var(--dark)), url(img/fight.jpg) center/cover; }
+  .final h2 { font-size: clamp(34px, 6vw, 60px); margin-bottom: 30px; }
+  footer { text-align: center; padding: 30px 0; font-size: 13px; opacity: .6; border-top: 3px solid #000; }
+  @media (max-width: 760px) { nav ul li:not(:last-child) { display: none; } }
 </style>
 </head>
 <body>
-<div id="score" class="hud"></div>
-<div id="pov" class="hud"></div>
-<div id="bracket" class="hud"></div>
-<div id="info" class="hud"></div>
-<div id="msg" class="hud"><div class="t"></div><div class="s"></div></div>
-<div id="cd" class="hud"></div>
-<div id="chat"></div>
-<div id="modebar"><button data-m="1">1 vs 1</button><button data-m="2">2 vs 2</button><button data-m="3">3 vs 3</button></div>
-<div id="totempop"></div>
-<button id="setbtn">⚙ Einstellungen (L)</button>
-<div id="settings"></div>
-<div id="admin"><div id="adminBtns"></div>
-  <input id="admincmd" placeholder="Befehl eingeben, z. B. /fly  (Enter)" autocomplete="off"><button id="adminHead">★ ADMIN-RECHTE (H) ▲</button></div>
-<input id="cmd" placeholder="/befehl   (z. B. /help)" autocomplete="off">
-<div id="cross" class="hud"></div>
-<div id="bottom" class="hud">
-  <div class="row" id="armor"></div>
-  <div class="row" id="abs"></div>
-  <div class="row" id="hearts"></div>
-  <div id="hot"></div>
-  <div id="off"></div>
-  <div id="eatbar"></div>
-</div>
-<div id="flash" class="hud"></div>
-<div id="white" class="hud"></div>
-<div id="end"></div>
-<div id="ov">
-  <h1>MVP ARENA</h1>
-  <h2>Erster mit 3 Kills gewinnt · Der Spieler mit den meisten Kills im Turnier wird MVP</h2>
-  <div id="modes">
-    <button data-m="1">1 vs 1</button><button data-m="2">2 vs 2</button><button data-m="3">3 vs 3</button>
+
+<nav>
+  <div class="wrap">
+    <a class="logo" href="#top">MVP ARENA</a>
+    <ul>
+      <li><a href="#features">Features</a></li>
+      <li><a href="#bilder">Bilder</a></li>
+      <li><a href="#steuerung">Steuerung</a></li>
+      <li><a class="btn" href="play.html">Jetzt spielen</a></li>
+    </ul>
   </div>
-  <div class="keys">
-    <span><kbd>W A S D</kbd> bewegen · <kbd>Maus</kbd> umsehen</span><span><kbd>Leertaste</kbd> springen · <kbd>Shift</kbd> rennen</span>
-    <span><kbd>Linksklick</kbd> Schwert schlagen</span><span><kbd>2</kbd> Goldener Apfel · <kbd>Rechtsklick</kbd>/<kbd>F</kbd> essen</span>
-    <span>Zuschauen: <kbd>Klick</kbd> = nächster POV</span><span>Zuschauen: <kbd>Rechtsklick</kbd>/<kbd>E</kbd> = zurück</span>
-    <span><kbd>3</kbd> <b>Schaufel</b> = hoch fliegen · Schwert von oben auf den Kopf = sofort K.O.</span><span><kbd>T</kbd> Zeitraffer · <kbd>Q</kbd> Grafik · <kbd>L</kbd> Einstellungen · <kbd>H</kbd> Admin · <kbd>/</kbd> Befehle</span>
+</nav>
+
+<header class="hero" id="top">
+  <div class="wrap">
+    <span class="badge">KOSTENLOS · IM BROWSER · KEIN DOWNLOAD</span>
+    <h1>MVP<br>ARENA</h1>
+    <p class="sub">Das Minecraft-Turnier: Wer zuerst 3 Kills hat, gewinnt den Kampf. Wer die meisten Kills sammelt, wird MVP.</p>
+    <div class="cta">
+      <a class="btn play" href="play.html">▶ JETZT SPIELEN</a>
+      <a class="btn" href="#features">Mehr erfahren</a>
+    </div>
+    <p class="modes">Wähle <b>1 vs 1</b> · <b>2 vs 2</b> · <b>3 vs 3</b></p>
   </div>
-  <div class="go">Klicken zum Starten</div>
-</div>
-<script type="importmap">{"imports":{"three":"./three.module.min.js","three/addons/":"./jsm/"}}</script>
-<script type="module" src="./game.js"></script>
+</header>
+
+<section id="features">
+  <div class="wrap">
+    <h2>Das erwartet dich</h2>
+    <p class="lead">Eine riesige Blockwelt-Arena mit Tribüne, vollem Publikum und einem Turnierbaum bis zum Finale.</p>
+    <div class="grid">
+      <div class="card">
+        <svg class="ico" viewBox="0 0 16 16" shape-rendering="crispEdges"><path fill="#6b4a1e" d="M2 13h2v2H2zM4 11h2v2H4z"/><path fill="#c9ccd1" d="M6 9h2v2H6zM8 7h2v2H8zM10 5h2v2h-2zM12 3h2v2h-2z"/><path fill="#fff" d="M12 3h2v1h-2z"/><path fill="#8a6a2a" d="M4 9h4v2H4zM6 11h2v2H6z" opacity=".0"/><path fill="#8a8a92" d="M3 10h2v2H3z"/></svg>
+        <h3>Schwert-Duelle</h3>
+        <p>Kämpfe mit dem Schwert gegen Gegner, die springen, ausweichen und Äpfel essen. Und du kannst auch beim Essen weiterschlagen.</p>
+      </div>
+      <div class="card">
+        <svg class="ico" viewBox="0 0 16 16" shape-rendering="crispEdges"><path fill="#b8860b" d="M5 3h6v1h1v7h-1v1H5v-1H4V4h1z"/><path fill="#ffd23f" d="M6 4h4v1h1v5h-1v1H6v-1H5V5h1z"/><path fill="#fff3a6" d="M6 5h2v1H6z"/><path fill="#2e7d32" d="M8 1h2v2H8z"/></svg>
+        <h3>Goldene Äpfel</h3>
+        <p>Heilen und Zusatzherzen mitten im Kampf. Dazu ein Totem, der dich einmal vor dem Tod rettet.</p>
+      </div>
+      <div class="card">
+        <svg class="ico" viewBox="0 0 16 16" shape-rendering="crispEdges"><path fill="#6b4a1e" d="M7 6h2v9H7z"/><path fill="#9aa0a8" d="M5 1h6v1h1v5h-1v1H5V7H4V2h1z"/><path fill="#cfd4da" d="M6 2h2v3H6z"/></svg>
+        <h3>Schaufel-Sprung</h3>
+        <p>Fliege mit der Schaufel in die Luft und triff aus der Höhe. Ein exakter Kopftreffer ist sofort tödlich, ein Körpertreffer macht nur normalen Schaden.</p>
+      </div>
+      <div class="card">
+        <svg class="ico" viewBox="0 0 16 16" shape-rendering="crispEdges"><path fill="#555a63" d="M3 2h10v2h1v6h-1v2h-1v1h-1v1H8v1H7v-1H5v-1H4v-1H3v-2H2V4h1z"/><path fill="#9aa0a8" d="M4 3h8v1h1v5h-1v2h-1v1H9v1H7v-1H5v-1H4V9H3V4h1z"/></svg>
+        <h3>10 Schutz + 10 Herzen</h3>
+        <p>Eisenrüstung wie in Minecraft: zehn Rüstungspunkte über zehn Herzen. Die Anzeige unten sieht aus wie im echten Spiel.</p>
+      </div>
+      <div class="card">
+        <svg class="ico" viewBox="0 0 16 16" shape-rendering="crispEdges"><path fill="#7a5a2a" d="M2 12h12v2H2z"/><path fill="#c1272d" d="M2 8h4v4H2z"/><path fill="#2459c7" d="M10 8h4v4h-4z"/><path fill="#ffd23f" d="M6 4h4v4H6z"/></svg>
+        <h3>Tribüne &amp; Kill-Anzeige</h3>
+        <p>Alle warten auf der Tribüne, bis ihr Kampf dran ist. Oben über der Arena zeigt der Würfel Kills und MVP-Rennen. Das Publikum jubelt mit.</p>
+      </div>
+      <div class="card">
+        <svg class="ico" viewBox="0 0 16 16" shape-rendering="crispEdges"><path fill="#e9c9a0" d="M5 2h6v5H5z"/><path fill="#3a2a1a" d="M5 2h6v2H5z"/><path fill="#1f1f1f" d="M6 5h1v1H6zM9 5h1v1H9z"/><path fill="#3a8fd4" d="M4 8h8v5H4z"/><path fill="#2b2f6b" d="M5 13h2v2H5zM9 13h2v2H9z"/></svg>
+        <h3>Teams &amp; POV</h3>
+        <p>Spiele allein oder im Team. Wer ausscheidet, schaut seinem Team per POV zu, und per Klick wechselst du zwischen den Kämpfern.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="stone" id="bilder">
+  <div class="wrap">
+    <h2>Ein Blick in die Arena</h2>
+    <p class="lead">Alles aus Blöcken gebaut: Sand, Glas, Gold, Quarz und ein Dach mit Lichtern.</p>
+    <div class="shots">
+      <figure><img src="img/arena.jpg" alt="Blick von der Tribüne in die MVP Arena" loading="lazy"><figcaption>Die Tribüne mit Publikum und Bannern</figcaption></figure>
+      <figure><img src="img/fight.jpg" alt="Kill-Anzeige über der Arena während eines Kampfes" loading="lazy"><figcaption>Kill-Anzeige: Erster mit 3 Kills gewinnt</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>So läuft das Turnier</h2>
+    <p class="lead">Von der Tribüne bis zum Titel in vier Schritten.</p>
+    <div class="steps">
+      <div><b>Modus wählen</b><span>1 vs 1, 2 vs 2 oder 3 vs 3. Du kämpfst im ersten Kampf.</span></div>
+      <div><b>Kämpfen</b><span>Schwert, Äpfel und Schaufel. Wer zuerst 3 Kills hat, gewinnt.</span></div>
+      <div><b>Zuschauen</b><span>Warte auf der Tribüne und wechsle per Klick zwischen den POVs.</span></div>
+      <div><b>MVP werden</b><span>Im Finale zeigt sich, wer im ganzen Turnier die meisten Kills hat.</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="stone" id="steuerung">
+  <div class="wrap">
+    <h2>Steuerung</h2>
+    <p class="lead">Läuft mit Maus und Tastatur. Klicke ins Spiel, damit die Maus erfasst wird.</p>
+    <div class="keys">
+      <div><kbd>W A S D</kbd> bewegen</div>
+      <div><kbd>Maus</kbd> umsehen</div>
+      <div><kbd>Linksklick</kbd> Schwert schlagen</div>
+      <div><kbd>Leertaste</kbd> springen</div>
+      <div><kbd>Shift</kbd> rennen</div>
+      <div><kbd>2</kbd> Apfel wählen</div>
+      <div><kbd>Rechtsklick</kbd> Apfel essen</div>
+      <div><kbd>3</kbd> Schaufel (Linksklick = hoch)</div>
+      <div><kbd>Klick</kbd> beim Zuschauen = nächster POV</div>
+      <div><kbd>L</kbd> Einstellungen</div>
+      <div><kbd>H</kbd> Admin-Panel</div>
+      <div><kbd>/</kbd> Befehle</div>
+    </div>
+  </div>
+</section>
+
+<section class="final">
+  <div class="wrap">
+    <h2>Bereit für die Arena?</h2>
+    <a class="btn play" href="play.html">▶ JETZT SPIELEN</a>
+  </div>
+</section>
+
+<footer>MVP Arena · ein Fan-Projekt im Minecraft-Stil, nicht mit Mojang oder Microsoft verbunden.</footer>
+
 </body>
 </html>
