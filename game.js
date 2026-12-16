@@ -708,7 +708,7 @@ const hud = {
 };
 let lastBottomKey = '';
 function updateBottom(v) {
-  const sel = v.isPlayer ? v.sel : (v.eatT > 0 ? 2 : 1);
+  const sel = v.isPlayer ? v.sel : 1;
   const key = `${v.idx}|${Math.ceil(v.hp)}|${Math.ceil(v.abs)}|${v.armor}|${v.apples}|${sel}|${Math.ceil(Math.max(0, v.shovelCd) * 5)}|${v.totem}`;
   if (key === lastBottomKey) return; lastBottomKey = key;
   let h = '', a = '', ab = '';
@@ -896,7 +896,7 @@ function foesOf(f) {
   return t.members.filter(o => o.state === 'fight' && !o.dead);
 }
 function trySwing(att, def, auto) {
-  if (att.cd > 0 || att.dead || att.eatT > 0) return false;
+  if (att.cd > 0 || att.dead) return false;
   att.cd = att.isPlayer ? 0.55 : rand(0.6, 0.95); att.swing = 0; if (att === viewed()) sfx.swing();
   if (G.phase !== 'fight' || !def || def.dead) return false;
   _v.subVectors(def.pos, att.pos); const dy = Math.abs(_v.y); _v.y = 0; const dist = _v.length();
@@ -952,7 +952,7 @@ function botAI(b, dt) {
   // Schaufel: hochfliegen und von oben zuschlagen
   if (b.onGround && b.shovelCd <= 0 && dist > 2.5 && dist < 7 && b.eatT <= 0 && Math.random() < dt * 0.5) useShovel(b);
   if (!b.onGround && b.pos.y - o.pos.y > 1.3 && b.pos.y - o.pos.y < 2.5 && dist < 0.5 && b.vy < 1) { b.cd = 0; b.skill = Math.max(b.skill, 0.9); trySwing(b, o, true); }
-  if (!goPad && b.cd <= 0 && dist < 2.9 && b.eatT <= 0 && Math.random() < dt * 5) trySwing(b, o, true);
+  if (!goPad && b.cd <= 0 && dist < 2.9 && Math.random() < dt * 5) trySwing(b, o, true);
 }
 function separate(a, b) {
   _v.subVectors(b.pos, a.pos); _v.y = 0; const d = _v.length();
@@ -1108,8 +1108,8 @@ function updatePlayer(dt) {
     let tgt = null, best = 1e9;
     foes.forEach(e => { const dx = e.pos.x - p.pos.x, dz = e.pos.z - p.pos.z; const a = Math.atan2(-dx, -dz); let d = Math.abs(Math.atan2(Math.sin(a - p.yaw), Math.cos(a - p.yaw))); const dist = Math.hypot(dx, dz) + d * 3; if (dist < best) { best = dist; tgt = e; } });
     if (mouseL && p.sel === 3) useShovel(p);
-    else if (mouseR || (mouseL && p.sel === 2)) startEat(p);
-    else if (mouseL && p.sel === 1) trySwing(p, tgt, false);
+    if (mouseR || (mouseL && p.sel === 2)) startEat(p);          // Essen und Schlagen gleichzeitig möglich
+    if (mouseL && p.sel === 1) trySwing(p, tgt, false);
   }
 }
 function updateCamera() {
@@ -1143,8 +1143,8 @@ function updateFP(t) {
   fpTotem.visible = v.totem > 0 && !v.dead; fpTotem.rotation.y = 0.4 + Math.sin(t * 1.5) * 0.08;
   fpArmMesh.material = v.mesh.mat; fpArm.visible = !v.dead;
   { const e = v.swing < 1 ? Math.sin(v.swing * Math.PI) : 0, eat = v.eatT > 0 ? Math.sin(t * 24) * 0.01 : 0; fpArm.position.set(0.44, -0.78 + Math.sin(v.walk) * 0.012 - e * 0.1 + eat, -0.12 - e * 0.15); fpArm.rotation.set(-1.0 - e * 0.8, 0.15, -0.1); }
-  const sel = v.isPlayer ? v.sel : (v.eatT > 0 ? 2 : 1);
-  fpSword.visible = sel === 1 && !v.dead; fpApple.visible = sel === 2 && !v.dead; fpShovel.visible = sel === 3 && !v.dead;
+  const sel = v.isPlayer ? v.sel : 1;
+  fpSword.visible = sel === 1 && !v.dead; fpApple.visible = (sel === 2 || v.eatT > 0) && !v.dead; fpShovel.visible = sel === 3 && !v.dead;
   if (fpShovel.visible) { const e = v.swing < 1 ? Math.sin(v.swing * Math.PI) : 0; fpShovel.position.set(0.36, -0.36 - e * 0.15, -0.55); fpShovel.rotation.set(-0.15 + e * 0.6, 0.5, -0.35); }
   const bob = Math.sin(v.walk) * 0.012 * Math.min(1, v.speedNow / 3);
   if (fpSword.visible) {
@@ -1154,7 +1154,7 @@ function updateFP(t) {
   }
   if (fpApple.visible) {
     const eat = v.eatT > 0 ? 1 - v.eatT / EAT_TIME : 0, k = Math.sin(clamp(eat * 1.2, 0, 1) * Math.PI);
-    fpApple.position.set(0.32 - k * 0.3, -0.3 + k * 0.2 + bob + (v.eatT > 0 ? Math.sin(t * 24) * 0.012 : 0), -0.55 + k * 0.1);
+    fpApple.position.set((sel === 2 ? 0.32 : -0.3) - k * (sel === 2 ? 0.3 : -0.25), -0.3 + k * 0.2 + bob + (v.eatT > 0 ? Math.sin(t * 24) * 0.012 : 0), -0.55 + k * 0.1);
     fpApple.rotation.y = t * 1.5; fpApple.rotation.z = 0.2;
     fpApple.scale.setScalar(v.eatT > 0 ? 0.9 * (1 - eat * 0.35) : 0.9);
   }
