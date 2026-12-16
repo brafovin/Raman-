@@ -40,7 +40,7 @@ function seatInfo(k) {
 
 // ---------- Renderer / Szene ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-let curPR = Math.min(window.devicePixelRatio, 1.5); let MAXPR = Math.min(window.devicePixelRatio, 2);
+let curPR = Math.min(window.devicePixelRatio, 1.0); let MAXPR = Math.min(window.devicePixelRatio, 2);
 renderer.setPixelRatio(curPR);
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true; renderer.shadowMap.autoUpdate = false;
@@ -55,7 +55,7 @@ scene.fog = new THREE.Fog(0xcfe3f5, 60, 190);
 const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.05, 240);
 scene.add(camera);
 // Nachbearbeitung: 4x MSAA, Bloom (Gold, Sonne, Anzeige), Tonemapping
-const rt = new THREE.WebGLRenderTarget(innerWidth * curPR, innerHeight * curPR, { samples: 4, type: THREE.HalfFloatType });
+const rt = new THREE.WebGLRenderTarget(innerWidth * curPR, innerHeight * curPR, { samples: 2, type: THREE.HalfFloatType });
 const composer = new EffectComposer(renderer, rt);
 composer.setPixelRatio(curPR);
 composer.addPass(new RenderPass(scene, camera));
@@ -1183,22 +1183,22 @@ updateBracket(); updateInfo();
 
 // ---------- Hauptschleife (mit automatischer Auflösungs-Anpassung) ----------
 const QNAMES = ['Niedrig', 'Mittel', 'Hoch'];
-let quality = 2, shadowEvery = 1;
+let quality = 1, shadowEvery = 2;
 function setQuality(q) {
-  quality = q; const L = [{ sh: 1024, pr: 1, comp: false }, { sh: 2048, pr: 1.5, comp: false }, { sh: 4096, pr: 2, comp: true }][q];
+  quality = q; const L = [{ sh: 1024, pr: 0.8, comp: false }, { sh: 1024, pr: 1.25, comp: false }, { sh: 2048, pr: 1.75, comp: true }][q];
   sun.shadow.mapSize.set(L.sh, L.sh); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
   MAXPR = Math.min(window.devicePixelRatio, L.pr); curPR = Math.min(curPR, MAXPR);
   renderer.setPixelRatio(curPR); composer.setPixelRatio(curPR); composer.setSize(innerWidth, innerHeight);
-  useComposer = L.comp; shadowEvery = q === 2 ? 1 : 2;
+  useComposer = L.comp; shadowEvery = q === 2 ? 2 : 3;
 }
 let frameNo = 0, useComposer = true, last = performance.now(), infoT = 0, ftAcc = 0, ftN = 0, crowdT = 0;
 function adaptRes(dtRaw) {
   ftAcc += dtRaw; ftN++;
-  if (ftN < 40) return;
+  if (ftN < 24) return;
   const avg = ftAcc / ftN; ftAcc = 0; ftN = 0;
   let n = curPR;
-  if (avg > 0.022) n = Math.max(0.55, curPR - 0.15); else if (avg < 0.0145 && curPR < MAXPR) n = Math.min(MAXPR, curPR + 0.1);
-  if (curPR <= 0.601 && avg > 0.034 && quality > 0 && !G.paused) { setQuality(quality - 1); chat('Grafik automatisch gesenkt: ' + QNAMES[quality]); return; }
+  if (avg > 0.019) n = Math.max(0.5, curPR - 0.2); else if (avg < 0.0125 && curPR < MAXPR) n = Math.min(MAXPR, curPR + 0.05);
+  if (curPR <= 0.701 && avg > 0.03 && quality > 0 && !G.paused) { setQuality(quality - 1); chat('Grafik automatisch gesenkt: ' + QNAMES[quality]); return; }
   if (Math.abs(n - curPR) > 0.01) { curPR = n; renderer.setPixelRatio(n); composer.setPixelRatio(n); composer.setSize(innerWidth, innerHeight); }
 }
 function frame(now) {
@@ -1332,6 +1332,6 @@ function openCmd(slash) { const i = $('cmd'); i.style.display = 'block'; i.value
 function closeCmd() { const i = $('cmd'); i.style.display = 'none'; i.blur(); typing = false; }
 applyS();
 
-setQuality(2);
+setQuality(1);
 drawBoard();
 requestAnimationFrame(frame);
